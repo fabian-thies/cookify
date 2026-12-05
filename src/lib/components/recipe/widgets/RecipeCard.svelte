@@ -22,6 +22,20 @@
     const thumbnailSrcset = $derived(isUploadedImage(image)
         ? `${imageVariantUrl(image, "thumb")} 480w, ${imageVariantUrl(image, "medium")} 960w`
         : undefined);
+    const displayTags = $derived.by(() => {
+        const seen = new Set<string>();
+        const unique: string[] = [];
+        for (const raw of tags) {
+            const cleaned = raw.trim();
+            const key = cleaned.toLowerCase();
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            unique.push(cleaned);
+        }
+        return unique;
+    });
+    const visibleTags = $derived(displayTags.slice(0, 2));
+    const hiddenTagCount = $derived(Math.max(0, displayTags.length - visibleTags.length));
 </script>
 
 <a
@@ -47,13 +61,33 @@
         <Badge class="absolute right-2.5 top-2.5 border-transparent bg-background/75 text-foreground backdrop-blur-md" variant="secondary">
             {difficultyLabels[difficulty] ?? difficulty}
         </Badge>
+        {#if visibleTags.length > 0}
+            {#if thumbnail}
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/20 to-transparent" aria-hidden="true"></div>
+            {/if}
+            <div class="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 overflow-hidden">
+                {#each visibleTags as tag (tag)}
+                    <Badge
+                        class="min-w-0 shrink border-transparent bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-foreground backdrop-blur-md"
+                        variant="secondary"
+                    >
+                        <span class="truncate">{tag}</span>
+                    </Badge>
+                {/each}
+                {#if hiddenTagCount > 0}
+                    <Badge
+                        class="shrink-0 border-transparent bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md"
+                        variant="secondary"
+                    >
+                        +{hiddenTagCount}
+                    </Badge>
+                {/if}
+            </div>
+        {/if}
     </div>
     <div class="flex flex-1 flex-col gap-1 p-3.5 sm:p-4">
         <h3 class="line-clamp-2 text-base font-medium leading-snug tracking-tight">{title}</h3>
         <p class="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
-        {#if tags.length > 0}
-            <p class="truncate text-xs text-muted-foreground">{tags.slice(0, 3).join(" · ")}</p>
-        {/if}
         <div class="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground">
             <span class="flex items-center gap-1">
                 <Clock class="size-3.5 text-primary"/>
