@@ -12,8 +12,9 @@
     import {page} from "$app/state";
     import * as Popover from "$lib/components/ui/popover";
     import {Badge} from "$lib/components/ui/badge";
-    import {Filter, Loader2, Plus, Search, SearchX, SlidersHorizontal, X} from "lucide-svelte";
+    import {Check, Filter, Loader2, Plus, Search, SearchX, SlidersHorizontal, X} from "lucide-svelte";
     import {searchRecipes} from "$lib/functions/recipe.remote";
+    import {canonicalizeTag, tagKey} from "$lib/tags";
     import {
         applyRecipeFilterParams,
         DEFAULT_RECIPE_SORT,
@@ -23,8 +24,11 @@
         type RecipeSortOption
     } from "$lib/recipe-filters";
 
+    type TagOption = { name: string; count: number };
+
     type Props = {
         recipes: Recipe[];
+        availableTags?: TagOption[];
         initialTag?: string;
         userId: string;
         title?: string;
@@ -62,6 +66,7 @@
     let {
         userId,
         recipes,
+        availableTags: serverAvailableTags,
         initialTag = "",
         title,
         showFilters = true,
@@ -94,7 +99,7 @@
     let selectedTag = $state(initialFilters.tag);
     let author = $state(initialFilters.author);
     let selectedSort = $state<RecipeSortOption>(initialFilters.sort);
-    let seenTags = $state<string[]>([]);
+    let tagSearch = $state("");
     let filterPopoverOpen = $state(false);
     let mounted = $state(false);
     let lastNotifiedQueryKey = "";
@@ -156,20 +161,8 @@
     });
 
     $effect(() => {
-        const incoming = recipes;
-        const current = untrack(() => seenTags);
-        const next = new Set(current);
-        let changed = false;
-        for (const recipe of incoming) {
-            for (const tag of recipe.tags ?? []) {
-                if (tag && !next.has(tag)) {
-                    next.add(tag);
-                    changed = true;
-                }
-            }
-        }
-        if (changed) {
-            seenTags = Array.from(next);
+        if (!filterPopoverOpen) {
+            tagSearch = "";
         }
     });
 
@@ -223,15 +216,76 @@
         return count;
     });
 
-    const availableTags = $derived.by(() => {
-        const tags = new Set<string>(seenTags);
-        if (selectedTag) {
-            tags.add(selectedTag);
+    const availableTagOptions = $derived.by((): TagOption[] => {
+        const byKey = new Map<string, TagOption>();
+
+        if (serverAvailableTags && serverAvailableTags.length > 0) {
+            for (const item of serverAvailableTags) {
+                const key = tagKey(item.name);
+                if (!key) continue;
+                const existing = byKey.get(key);
+                if (existing) {
+                    existing.count += item.count;
+                } else {
+                    byKey.set(key, {name: item.name, count: item.count});
+                }
+            }
+        } else {
+            const recipeIdsByKey = new Map<string, Set<number>>();
+            const variantsByKey = new Map<string, string[]>();
+            for (const recipe of recipes) {
+                for (const raw of recipe.tags ?? []) {
+                    const key = tagKey(raw);
+                    if (!key) continue;
+                    let ids = recipeIdsByKey.get(key);
+                    if (!ids) {
+                        ids = new Set();
+                        recipeIdsByKey.set(key, ids);
+                    }
+                    ids.add(recipe.id);
+                    let variants = variantsByKey.get(key);
+                    if (!variants) {
+                        variants = [];
+                        variantsByKey.set(key, variants);
+                    }
+                    if (!variants.includes(raw)) {
+                        variants.push(raw);
+                    }
+                }
+            }
+            for (const [key, ids] of recipeIdsByKey) {
+                const variants = variantsByKey.get(key) ?? [];
+                const upper = variants.find((v) => {
+                    const first = v.charAt(0);
+                    return first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+                });
+                const name = canonicalizeTag(upper ?? variants[0] ?? key);
+                byKey.set(key, {name, count: ids.size});
+            }
         }
 
-        return Array.from(tags)
-            .sort((a, b) => a.localeCompare(b))
-            .map(tag => ({value: tag, label: tag}));
+        if (selectedTag) {
+            const selectedKey = tagKey(selectedTag);
+            if (selectedKey && !byKey.has(selectedKey)) {
+                byKey.set(selectedKey, {name: selectedTag, count: 0});
+            }
+        }
+
+        return Array.from(byKey.values()).sort(
+            (a, b) => (b.count - a.count) || a.name.localeCompare(b.name)
+        );
+    });
+
+    const filteredTagOptions = $derived.by(() => {
+        const query = tagKey(tagSearch);
+        if (!query) return availableTagOptions;
+        return availableTagOptions.filter((tag) => tagKey(tag.name).includes(query));
+    });
+
+    const selectedTagDisplay = $derived.by(() => {
+        if (!selectedTag) return "";
+        const selectedKey = tagKey(selectedTag);
+        return availableTagOptions.find((tag) => tagKey(tag.name) === selectedKey)?.name ?? selectedTag;
     });
 
     let filterActive = $derived(!!search || !!selectedDifficulty || !!selectedCookTime || !!selectedTag || (!!author && author !== "all"));
@@ -436,16 +490,62 @@
                             </div>
 
                             <div class="space-y-1.5">
-                                <p class="text-xs font-medium text-muted-foreground">{m["recipe.list.tagsGroupLabel"]()}</p>
-                                <SelectComponent
-                                    options={availableTags}
-                                    placeholder={m["recipe.list.tagsPlaceholder"]()}
-                                    groupLabel={m["recipe.list.tagsGroupLabel"]()}
-                                    name="tags"
-                                    class="w-full"
-                                    bind:value={selectedTag}
-                                    disabled={availableTags.length === 0}
-                                />
+                                <div class="flex items-center justify-between">
+                                    <p class="text-xs font-medium text-muted-foreground">{m["recipe.list.tagsGroupLabel"]()}</p>
+                                    {#if selectedTag}
+                                        <button
+                                            type="button"
+                                            class="text-xs text-muted-foreground transition hover:text-foreground"
+                                            onclick={() => selectedTag = ""}
+                                        >
+                                            {m["recipe.list.tagsAll"]()}
+                                        </button>
+                                    {/if}
+                                </div>
+                                {#if availableTagOptions.length === 0}
+                                    <p class="rounded-md border border-input bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                                        {m["recipe.list.tagsEmpty"]()}
+                                    </p>
+                                {:else}
+                                    {#if availableTagOptions.length > 6}
+                                        <div class="flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-2.5">
+                                            <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>
+                                            <input
+                                                type="search"
+                                                bind:value={tagSearch}
+                                                placeholder={m["recipe.list.tagsSearchPlaceholder"]()}
+                                                aria-label={m["recipe.list.tagsSearchPlaceholder"]()}
+                                                class="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
+                                            />
+                                        </div>
+                                    {/if}
+                                    <div class="max-h-48 overflow-y-auto rounded-md border border-input bg-background p-1" role="listbox" aria-label={m["recipe.list.tagsGroupLabel"]()}>
+                                        {#if filteredTagOptions.length === 0}
+                                            <p class="px-2 py-3 text-center text-xs text-muted-foreground">{m["recipe.list.tagsEmpty"]()}</p>
+                                        {:else}
+                                            {#each filteredTagOptions as tag (tag.name)}
+                                                {@const isSelected = !!selectedTag && tagKey(selectedTag) === tagKey(tag.name)}
+                                                <button
+                                                    type="button"
+                                                    role="option"
+                                                    aria-selected={isSelected}
+                                                    class="flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors {isSelected ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent/60'}"
+                                                    onclick={() => {
+                                                        selectedTag = isSelected ? "" : tag.name;
+                                                    }}
+                                                >
+                                                    <span class="flex min-w-0 items-center gap-1.5">
+                                                        <Check class="size-3.5 shrink-0 {isSelected ? 'opacity-100 text-primary' : 'opacity-0'}" aria-hidden="true"/>
+                                                        <span class="truncate">{tag.name}</span>
+                                                    </span>
+                                                    {#if tag.count > 0}
+                                                        <span class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{tag.count}</span>
+                                                    {/if}
+                                                </button>
+                                            {/each}
+                                        {/if}
+                                    </div>
+                                {/if}
                             </div>
 
                             <div class="space-y-1.5">
@@ -489,7 +589,7 @@
                     {/if}
                     {#if selectedTag}
                         <Badge class="gap-1 py-1 pl-2.5 pr-1.5" variant="secondary">
-                            {selectedTag}
+                            {selectedTagDisplay}
                             <button aria-label={m["recipe.list.clearFilters"]()} class="-mr-0.5 inline-flex size-8 items-center justify-center rounded-full transition hover:bg-background/60" onclick={() => selectedTag = ""} type="button">
                                 <X class="size-3"/>
                             </button>

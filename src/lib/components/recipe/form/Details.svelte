@@ -3,9 +3,10 @@
     import {Input} from "$lib/components/ui/input/index.js";
     import * as Card from "$lib/components/ui/card/index.js";
     import {m} from "$lib/paraglide/messages";
-    import {Clock, Users, X} from "lucide-svelte";
+    import {Clock, Users} from "lucide-svelte";
     import SelectComponent from "$lib/components/ui/select/SelectComponent.svelte";
     import PhotoPicker from "./PhotoPicker.svelte";
+    import TagInput from "./TagInput.svelte";
 
     const {recipe, tags: tagsProp, difficulty}: {recipe?: any; tags?: string[]; difficulty?: string} = $props();
     let selectedDifficulty = $state("");
@@ -22,38 +23,6 @@
         {value: "public", label: m["recipe.form.details.visibility.options.public"]()},
         {value: "private", label: m["recipe.form.details.visibility.options.private"]()},
     ];
-
-    type TagLike = { name: string };
-
-    let tagInput = $state("");
-    let tags = $state<string[]>(recipe?.tags?.map((t: TagLike) => t.name) ?? tagsProp ?? []);
-
-    $effect(() => {
-        if (tagsProp && tagsProp.length > 0) {
-            tags = [...tagsProp];
-        }
-    });
-    const addTag = () => {
-        const value = tagInput.trim();
-        if (value && !tags.includes(value) && tags.length < 20) {
-            tags = [...tags, value];
-        }
-        tagInput = "";
-    };
-
-    const removeTag = (index: number) => {
-        tags = tags.filter((_, i) => i !== index);
-    };
-
-    const handleKeydown = (event: KeyboardEvent) => {
-        if (event.key === "Enter" || event.key === "," || event.key === " ") {
-            event.preventDefault();
-            addTag();
-        } else if (event.key === "Backspace" && tagInput === "") {
-            tags = tags.slice(0, -1);
-        }
-    };
-
 </script>
 
 <Card.Root class="w-full b">
@@ -126,28 +95,7 @@
                 </div>
             </div>
         </div>
-        <div class="flex w-full flex-col gap-1.5">
-            <Label for="tagInput">{m["recipe.form.details.tagsLabel"]()}</Label>
-            <Input
-                    bind:value={tagInput}
-                    id="tagInput"
-                    onkeydown={handleKeydown}
-                    onblur={addTag}
-                    placeholder={m["recipe.form.details.tagsPlaceholder"]()}
-                    type="text"
-            />
-            {#if tags.length > 0}
-                <div class="flex flex-wrap gap-2 mt-2">
-                    {#each tags as tag, index}
-                        <button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-full bg-secondary px-3 text-sm text-secondary-foreground" aria-label={m["actions.delete"]() + ": " + tag} onclick={() => removeTag(index)}>
-                            {tag}
-                            <X class="size-4"/>
-                        </button>
-                        <input type="hidden" name="tags[]" value={tag}/>
-                    {/each}
-                </div>
-            {/if}
-        </div>
+        <TagInput initialTags={recipe?.tags ?? []} {tagsProp}/>
         <PhotoPicker image={recipe?.image}/>
     </Card.Content>
 </Card.Root>

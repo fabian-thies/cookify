@@ -1,10 +1,12 @@
 <script lang="ts">
+    import {onMount} from "svelte";
     import {page} from "$app/state";
     import type {PageProps} from "./$types";
     import ErrorState from "$lib/components/ErrorState.svelte";
     import RecipeList from "$lib/components/recipe/widgets/RecipeList.svelte";
     import {m} from "$lib/paraglide/messages";
     import {getRecipes} from "$lib/functions/recipe.remote";
+    import {getAvailableTags} from "$lib/functions/tag.remote";
     import type {Recipe} from "$lib/server/db/recipe";
     import {
         DEFAULT_RECIPE_PAGE_SIZE,
@@ -18,11 +20,22 @@
     const {data}: PageProps = $props();
 
     let recipes = $state<Recipe[]>([]);
+    let availableTags = $state<{ name: string; count: number }[]>([]);
     let loading = $state(true);
     let loadingMore = $state(false);
     let hasMore = $state(false);
     let failed = $state(false);
     const userId = $derived(data.user.id);
+
+    onMount(() => {
+        getAvailableTags().run()
+            .then((rows) => {
+                availableTags = rows;
+            })
+            .catch(() => {
+                // RecipeList falls back to deriving tags from loaded recipes.
+            });
+    });
 
     let activeQuery: RecipeListQuery = {
         orderBy: DEFAULT_RECIPE_SORT,
@@ -110,6 +123,7 @@
 {:else}
     <RecipeList
         initialTag={page.url.searchParams.get("tag") ?? ""}
+        {availableTags}
         {userId}
         {recipes}
         title={m["routes.home.title"]()}
