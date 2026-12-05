@@ -74,7 +74,7 @@
     });
 
     $effect(() => {
-        if (tagsProp && tagsProp.length > 0) {
+        if (tagsProp !== undefined) {
             tags = extractNames(tagsProp);
         }
     });
@@ -144,6 +144,12 @@
     });
 
     const totalOptionCount = $derived(filteredSuggestions.length + (customCandidate ? 1 : 0));
+    const isListboxOpen = $derived(dropdownOpen && totalOptionCount > 0);
+    const activeOptionId = $derived(
+        isListboxOpen && highlightedIndex >= 0 && highlightedIndex < totalOptionCount
+            ? `tag-option-${highlightedIndex}`
+            : undefined
+    );
 
     const addTagValue = (raw: string) => {
         if (tags.length >= MAX_RECIPE_TAGS) {
@@ -202,9 +208,6 @@
     };
 
     const handleBlur = () => {
-        if (tagInput.trim()) {
-            addTagValue(tagInput);
-        }
         dropdownOpen = false;
         highlightedIndex = -1;
     };
@@ -236,9 +239,10 @@
             bind:value={tagInput}
             id="tagInput"
             role="combobox"
-            aria-expanded={dropdownOpen && totalOptionCount > 0}
+            aria-expanded={isListboxOpen}
             aria-autocomplete="list"
-            aria-controls="tag-suggestions-listbox"
+            aria-controls={isListboxOpen ? "tag-suggestions-listbox" : undefined}
+            aria-activedescendant={activeOptionId}
             autocomplete="off"
             onfocus={() => dropdownOpen = true}
             oninput={() => {
@@ -252,21 +256,20 @@
             type="text"
         />
 
-        {#if dropdownOpen && totalOptionCount > 0}
+        {#if isListboxOpen}
             <ul
                 id="tag-suggestions-listbox"
                 role="listbox"
+                onmousedown={(e) => e.preventDefault()}
                 class="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
             >
                 {#each filteredSuggestions as suggestion, idx (suggestion.name)}
-                    <li role="option" aria-selected={highlightedIndex === idx}>
+                    <li id={`tag-option-${idx}`} role="option" aria-selected={highlightedIndex === idx}>
                         <button
                             type="button"
+                            tabindex="-1"
                             class="flex min-h-9 w-full items-center justify-between rounded-sm px-2.5 py-1.5 text-left text-sm transition-colors {highlightedIndex === idx ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'}"
-                            onmousedown={(e) => {
-                                e.preventDefault();
-                                addTagValue(suggestion.name);
-                            }}
+                            onclick={() => addTagValue(suggestion.name)}
                         >
                             <span class="truncate">{suggestion.name}</span>
                             {#if suggestion.count > 0}
@@ -277,14 +280,12 @@
                 {/each}
 
                 {#if customCandidate}
-                    <li role="option" aria-selected={highlightedIndex === filteredSuggestions.length}>
+                    <li id={`tag-option-${filteredSuggestions.length}`} role="option" aria-selected={highlightedIndex === filteredSuggestions.length}>
                         <button
                             type="button"
+                            tabindex="-1"
                             class="flex min-h-9 w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-sm transition-colors {highlightedIndex === filteredSuggestions.length ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'}"
-                            onmousedown={(e) => {
-                                e.preventDefault();
-                                addTagValue(customCandidate);
-                            }}
+                            onclick={() => addTagValue(customCandidate)}
                         >
                             <Plus class="size-3.5 shrink-0 text-primary"/>
                             <span class="truncate">{m["recipe.form.details.tagsCreateCustom"]({tag: customCandidate})}</span>

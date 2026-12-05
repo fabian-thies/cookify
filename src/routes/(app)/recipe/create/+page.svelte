@@ -45,7 +45,7 @@
 
     let ingredients = $state<{id: number | null; recipeId: number; name: string; quantity: number | null; unit: string}[]>([]);
     let steps = $state<{number: number; step: string}[]>([]);
-    let tags = $state<string[]>([]);
+    let tags = $state<string[] | undefined>(undefined);
     let difficulty = $state<string>();
     let tips = $state<{id: number | null; recipeId: number; tip: string}[]>([]);
 
@@ -90,9 +90,7 @@
             }));
         }
 
-        if (recipe.tags.length > 0) {
-            tags = [...recipe.tags];
-        }
+        tags = [...recipe.tags];
 
         if (recipe.tips && recipe.tips.length > 0) {
             tips = recipe.tips.map((tip) => ({

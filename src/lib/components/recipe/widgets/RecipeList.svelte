@@ -310,7 +310,7 @@
             const cookTime = Number(recipe.cookingTime ?? 0);
             const matchesCookTime = matchesCookTimeFilter(cookTime, selectedCookTime);
 
-            const matchesTags = !selectedTag || recipeTags.some(tag => tag.toLowerCase() === selectedTag.toLowerCase());
+            const matchesTags = !selectedTag || recipeTags.some(tag => tagKey(tag) === tagKey(selectedTag));
 
             const matchesAuthor =
                 !author ||

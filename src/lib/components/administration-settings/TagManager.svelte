@@ -55,6 +55,12 @@
     const variantCount = $derived(tags.filter((t) => t.variants.length > 1).length);
     const customCount = $derived(tags.filter((t) => !t.isStandard).length);
 
+    $effect(() => {
+        if (filterMode === "variants" && variantCount === 0) {
+            filterMode = "all";
+        }
+    });
+
     const filteredTags = $derived.by(() => {
         const query = tagKey(search);
         return tags.filter((tag) => {
