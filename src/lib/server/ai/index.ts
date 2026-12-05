@@ -621,12 +621,16 @@ Apply this change: ${instruction.trim()}
 Keep everything that does not need to change (including existing tags from the recipe JSON unless the change affects them) and return the complete updated recipe JSON.`
     );
 
+    const safeExistingRecipeTags = Array.isArray(recipe.tags)
+        ? recipe.tags.filter((t): t is string => typeof t === 'string')
+        : [];
+
     return normalizeRecipe(raw, {
         sourceUrl: recipe.sourceUrl,
         image: recipe.image,
         locale,
         existingTags,
-        preserveTags: recipe.tags
+        preserveTags: safeExistingRecipeTags
     });
 }
 

@@ -474,8 +474,9 @@ export function matchesStandardTag(tag: string): boolean {
 
 function buildLookupMap(values?: Iterable<string>): Map<string, string> {
     const map = new Map<string, string>();
-    if (!values) return map;
+    if (!values || typeof values === 'string') return map;
     for (const value of values) {
+        if (typeof value !== 'string') continue;
         const cleaned = cleanTagName(value);
         const key = tagKey(cleaned);
         if (key && !map.has(key)) {

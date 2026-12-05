@@ -24,7 +24,7 @@ export interface AdminTagSummary {
 }
 
 function normalizedTagExpr(expr: SQL): SQL<string> {
-    return sql<string>`LOWER(BTRIM(REGEXP_REPLACE(REGEXP_REPLACE(${expr}, '^#+\\s*', ''), '\\s+', ' ', 'g')))`;
+    return sql<string>`LOWER(BTRIM(REGEXP_REPLACE(REGEXP_REPLACE(${expr}, '^\\s*#+\\s*', ''), '\\s+', ' ', 'g')))`;
 }
 
 /**

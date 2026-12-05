@@ -59,7 +59,7 @@ assert.match(queries.at(-1).sql, /"recipes"\."visibility" = \$1 or "recipes"\."u
 await recipes.getRecipes(24, 25, 'rating', 'owner', {difficulty: 'hard', cookTime: '60+', tag: 'pasta', author: 'user'});
 assert.match(queries.at(-1).sql, /"difficulty"\."difficulty" = \$3/);
 assert.match(queries.at(-1).sql, /"recipes"\."cooking_time" > \$4/);
-assert.match(queries.at(-1).sql, /LOWER\("tags"\."name"\) = LOWER\(\$5\)/);
+assert.match(queries.at(-1).sql, /LOWER\(BTRIM\(REGEXP_REPLACE\(REGEXP_REPLACE\("tags"\."name", '\^\\s\*#\+\\s\*', ''\), '\\s\+', ' ', 'g'\)\)\)\s*=\s*LOWER\(BTRIM\(REGEXP_REPLACE\(REGEXP_REPLACE\(\$5, '\^\\s\*#\+\\s\*', ''\), '\\s\+', ' ', 'g'\)\)\)/);
 assert.match(queries.at(-1).sql, /"recipes"\."user_id" = \$6/);
 assert.match(queries.at(-1).sql, /AVG\("recipe_rating"\."rating"\)::float[\s\S]*DESC NULLS LAST/);
 assert.match(queries.at(-1).sql, /limit \$7 offset \$8/);

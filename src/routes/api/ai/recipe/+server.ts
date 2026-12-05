@@ -19,7 +19,8 @@ function isAiRecipe(value: unknown): value is AiRecipe {
     const recipe = value as Record<string, unknown>;
     return typeof recipe.title === 'string'
         && Array.isArray(recipe.ingredients)
-        && Array.isArray(recipe.steps);
+        && Array.isArray(recipe.steps)
+        && (recipe.tags === undefined || (Array.isArray(recipe.tags) && recipe.tags.every((t) => typeof t === 'string')));
 }
 
 export const POST: RequestHandler = async ({request, locals}) => {

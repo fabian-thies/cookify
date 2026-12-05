@@ -144,7 +144,7 @@
     });
 
     const totalOptionCount = $derived(filteredSuggestions.length + (customCandidate ? 1 : 0));
-    const isListboxOpen = $derived(dropdownOpen && totalOptionCount > 0);
+    const isListboxOpen = $derived(dropdownOpen && tags.length < MAX_RECIPE_TAGS && totalOptionCount > 0);
     const activeOptionId = $derived(
         isListboxOpen && highlightedIndex >= 0 && highlightedIndex < totalOptionCount
             ? `tag-option-${highlightedIndex}`
@@ -161,6 +161,9 @@
         const key = tagKey(canonical);
         if (key && !selectedKeys.has(key)) {
             tags = [...tags, canonical];
+            if (tags.length >= MAX_RECIPE_TAGS) {
+                dropdownOpen = false;
+            }
         }
         tagInput = "";
         highlightedIndex = -1;

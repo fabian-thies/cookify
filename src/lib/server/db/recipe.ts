@@ -450,7 +450,8 @@ export async function getRecipes(
             SELECT 1
             FROM ${tagsTable}
             WHERE ${tagsTable.recipeId} = ${recipes.id}
-              AND LOWER(${tagsTable.name}) = LOWER(${filters.tag})
+              AND LOWER(BTRIM(REGEXP_REPLACE(REGEXP_REPLACE(${tagsTable.name}, '^\\s*#+\\s*', ''), '\\s+', ' ', 'g')))
+                = LOWER(BTRIM(REGEXP_REPLACE(REGEXP_REPLACE(${filters.tag}, '^\\s*#+\\s*', ''), '\\s+', ' ', 'g')))
         )`);
     }
     if (filters?.author === "user" && viewerId) {
