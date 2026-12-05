@@ -96,6 +96,53 @@ const tagListSubquery = sql<string[]>`COALESCE(ARRAY(
     WHERE ${tagsTable.recipeId} = ${recipes.id}
 ), ARRAY[]::text[])`;
 
+async function resolveRecipeTagsForWrite(
+    tx: Pick<ReturnType<typeof getDb>, 'selectDistinct'>,
+    rawTags: string[]
+): Promise<string[]> {
+    const deduped: string[] = [];
+    const seen = new Set<string>();
+    for (const raw of rawTags) {
+        const cleaned = raw.trim().replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim();
+        const key = cleaned.toLocaleLowerCase();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        deduped.push(cleaned);
+    }
+    if (deduped.length === 0) return [];
+
+    const keys = deduped.map((t) => t.toLocaleLowerCase());
+    const existingRows = await tx
+        .selectDistinct({name: tagsTable.name})
+        .from(tagsTable)
+        .where(sql`LOWER(${tagsTable.name}) IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})`);
+
+    const canonicalByKey = new Map<string, string>();
+    const startsUpper = (s: string) => {
+        const first = s.charAt(0);
+        return first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+    };
+    for (const row of existingRows) {
+        const name = row.name?.trim();
+        if (!name) continue;
+        const key = name.toLocaleLowerCase();
+        const current = canonicalByKey.get(key);
+        if (!current || (!startsUpper(current) && startsUpper(name))) {
+            canonicalByKey.set(key, name);
+        }
+    }
+
+    return deduped.map((tag) => {
+        const key = tag.toLocaleLowerCase();
+        const existing = canonicalByKey.get(key);
+        if (!existing) return tag;
+        if (existing === existing.toLocaleLowerCase() && tag !== tag.toLocaleLowerCase()) {
+            return tag;
+        }
+        return existing;
+    });
+}
+
 // `search_vector` is maintained in the database and only needed for searching, so keep it out of API payloads.
 const {searchVector: _searchVector, ...recipeColumns} = getTableColumns(recipes);
 // `share_token` grants unauthenticated access to a recipe, so omit it from general recipe queries.
@@ -165,12 +212,15 @@ export async function createRecipe({
         }
 
         if (tags.length > 0) {
-            await db.insert(tagsTable).values(
-                tags.map((tag) => ({
-                    recipeId: result[0].id,
-                    name: tag,
-                }))
-            );
+            const resolvedTags = await resolveRecipeTagsForWrite(db, tags);
+            if (resolvedTags.length > 0) {
+                await db.insert(tagsTable).values(
+                    resolvedTags.map((tag) => ({
+                        recipeId: result[0].id,
+                        name: tag,
+                    }))
+                );
+            }
         }
 
         if (tips.length > 0) {
@@ -309,12 +359,15 @@ export async function updateRecipe({
 
         await db.delete(tagsTable).where(eq(tagsTable.recipeId, id));
         if (tags.length > 0) {
-            await db.insert(tagsTable).values(
-                tags.map((tag) => ({
-                    recipeId: id,
-                    name: tag,
-                }))
-            );
+            const resolvedTags = await resolveRecipeTagsForWrite(db, tags);
+            if (resolvedTags.length > 0) {
+                await db.insert(tagsTable).values(
+                    resolvedTags.map((tag) => ({
+                        recipeId: id,
+                        name: tag,
+                    }))
+                );
+            }
         }
 
         await db.delete(tipsTable).where(eq(tipsTable.recipeId, id));
@@ -628,6 +681,10 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
     const addWeight = (map: Map<string, number>, key: string, weight: number) => {
         map.set(key, (map.get(key) ?? 0) + weight);
     };
+    const addTagWeight = (tag: string, weight: number) => {
+        const key = tag.trim().toLocaleLowerCase();
+        if (key) addWeight(tagWeights, key, weight);
+    };
 
     if (interactedRecipeIds.size > 0) {
         const details = await db
@@ -645,17 +702,17 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
         const favoriteIds = new Set(favoriteRows.map((row) => row.recipeId));
 
         for (const recipe of details) {
-            const tags = recipe.tags ?? [];
+            const tags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
 
             if (favoriteIds.has(recipe.id)) {
-                for (const tag of tags) addWeight(tagWeights, tag, 3);
+                for (const tag of tags) addTagWeight(tag, 3);
                 addWeight(difficultyWeights, recipe.difficulty, 2);
             }
 
             const rating = ratingRows.find((row) => row.recipeId === recipe.id)?.rating;
             if (rating != null) {
                 const weight = rating - 3;
-                for (const tag of tags) addWeight(tagWeights, tag, weight);
+                for (const tag of tags) addTagWeight(tag, weight);
                 addWeight(difficultyWeights, recipe.difficulty, weight * 0.5);
             }
         }
@@ -668,7 +725,8 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
             const recencyFactor = daysAgo <= 14 ? 1.5 : daysAgo <= 60 ? 1 : 0.6;
             const weight = Math.min(cooked.count, 3) * recencyFactor * 1.2;
 
-            for (const tag of recipe.tags ?? []) addWeight(tagWeights, tag, weight);
+            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
+            for (const tag of uniqueTags) addTagWeight(tag, weight);
             addWeight(difficultyWeights, recipe.difficulty, weight * 0.5);
         }
     }
@@ -734,7 +792,8 @@ export async function getForYouRecipes(userId: string, limit = 12) {
 
     return candidates
         .map((recipe) => {
-            const tagScore = (recipe.tags ?? []).reduce(
+            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
+            const tagScore = uniqueTags.reduce(
                 (sum, tag) => sum + Math.max(0, profile.tagWeights.get(tag) ?? 0),
                 0
             ) / maxTagWeight;
@@ -1215,7 +1274,9 @@ export async function getSimilarRecipes(recipeId: number, limit = 6) {
         return [];
     }
 
-    const currentTags: string[] = currentRecipe.tags ?? [];
+    const currentTags: string[] = [
+        ...new Set((currentRecipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))
+    ];
     const currentDifficulty: string = currentRecipe.difficulty;
 
     // If no tags and no difficulty, we can't find similar recipes
@@ -1224,15 +1285,15 @@ export async function getSimilarRecipes(recipeId: number, limit = 6) {
     }
 
     // Build similarity score using SQL:
-    // - shared tag count: number of tags that overlap with current recipe's tags
+    // - shared tag count: number of distinct tags (case-insensitive) that overlap with current recipe's tags
     // - difficulty match: +1 if same difficulty
     // Weight tags more heavily (x2) since they indicate topical similarity
     const sharedTagCount = currentTags.length > 0
         ? sql<number>`(
-            SELECT COUNT(*)::int
+            SELECT COUNT(DISTINCT LOWER(${tagsTable.name}))::int
             FROM ${tagsTable}
             WHERE ${tagsTable.recipeId} = ${recipes.id}
-            AND ${tagsTable.name} IN (${sql.join(currentTags.map(t => sql`${t}`), sql`, `)})
+            AND LOWER(${tagsTable.name}) IN (${sql.join(currentTags.map(t => sql`${t}`), sql`, `)})
         )`
         : sql<number>`0`;
 
