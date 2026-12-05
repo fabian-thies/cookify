@@ -98,34 +98,41 @@ const tagListSubquery = sql<string[]>`COALESCE(ARRAY(
 
 async function resolveRecipeTagsForWrite(
     tx: Pick<ReturnType<typeof getDb>, 'selectDistinct'>,
+    userId: string,
     rawTags: string[]
 ): Promise<string[]> {
     const deduped: string[] = [];
     const seen = new Set<string>();
     for (const raw of rawTags) {
-        const cleaned = raw.trim().replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim();
-        const key = cleaned.toLocaleLowerCase();
+        const cleaned = raw.trim().replace(/^#+\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 50);
+        const key = cleaned.toLowerCase();
         if (!key || seen.has(key)) continue;
         seen.add(key);
         deduped.push(cleaned);
+        if (deduped.length >= 20) break;
     }
     if (deduped.length === 0) return [];
 
-    const keys = deduped.map((t) => t.toLocaleLowerCase());
+    // Restrict canonical lookup to tags on public recipes or this user's own recipes
+    // so private recipe tags from other users are never leaked.
     const existingRows = await tx
         .selectDistinct({name: tagsTable.name})
         .from(tagsTable)
-        .where(sql`LOWER(${tagsTable.name}) IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)})`);
+        .innerJoin(recipes, eq(recipes.id, tagsTable.recipeId))
+        .where(and(
+            or(eq(recipes.visibility, 'public'), eq(recipes.userId, userId)),
+            sql`LOWER(${tagsTable.name}) IN (${sql.join(deduped.map((t) => sql`LOWER(${t})`), sql`, `)})`
+        ));
 
     const canonicalByKey = new Map<string, string>();
     const startsUpper = (s: string) => {
         const first = s.charAt(0);
-        return first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+        return first !== first.toLowerCase() && first === first.toUpperCase();
     };
     for (const row of existingRows) {
         const name = row.name?.trim();
         if (!name) continue;
-        const key = name.toLocaleLowerCase();
+        const key = name.toLowerCase();
         const current = canonicalByKey.get(key);
         if (!current || (!startsUpper(current) && startsUpper(name))) {
             canonicalByKey.set(key, name);
@@ -133,10 +140,10 @@ async function resolveRecipeTagsForWrite(
     }
 
     return deduped.map((tag) => {
-        const key = tag.toLocaleLowerCase();
+        const key = tag.toLowerCase();
         const existing = canonicalByKey.get(key);
         if (!existing) return tag;
-        if (existing === existing.toLocaleLowerCase() && tag !== tag.toLocaleLowerCase()) {
+        if (existing === existing.toLowerCase() && tag !== tag.toLowerCase()) {
             return tag;
         }
         return existing;
@@ -212,7 +219,7 @@ export async function createRecipe({
         }
 
         if (tags.length > 0) {
-            const resolvedTags = await resolveRecipeTagsForWrite(db, tags);
+            const resolvedTags = await resolveRecipeTagsForWrite(db, userId, tags);
             if (resolvedTags.length > 0) {
                 await db.insert(tagsTable).values(
                     resolvedTags.map((tag) => ({
@@ -359,7 +366,7 @@ export async function updateRecipe({
 
         await db.delete(tagsTable).where(eq(tagsTable.recipeId, id));
         if (tags.length > 0) {
-            const resolvedTags = await resolveRecipeTagsForWrite(db, tags);
+            const resolvedTags = await resolveRecipeTagsForWrite(db, userId, tags);
             if (resolvedTags.length > 0) {
                 await db.insert(tagsTable).values(
                     resolvedTags.map((tag) => ({
@@ -682,7 +689,7 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
         map.set(key, (map.get(key) ?? 0) + weight);
     };
     const addTagWeight = (tag: string, weight: number) => {
-        const key = tag.trim().toLocaleLowerCase();
+        const key = tag.trim().toLowerCase();
         if (key) addWeight(tagWeights, key, weight);
     };
 
@@ -702,7 +709,7 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
         const favoriteIds = new Set(favoriteRows.map((row) => row.recipeId));
 
         for (const recipe of details) {
-            const tags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
+            const tags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))];
 
             if (favoriteIds.has(recipe.id)) {
                 for (const tag of tags) addTagWeight(tag, 3);
@@ -725,7 +732,7 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
             const recencyFactor = daysAgo <= 14 ? 1.5 : daysAgo <= 60 ? 1 : 0.6;
             const weight = Math.min(cooked.count, 3) * recencyFactor * 1.2;
 
-            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
+            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))];
             for (const tag of uniqueTags) addTagWeight(tag, weight);
             addWeight(difficultyWeights, recipe.difficulty, weight * 0.5);
         }
@@ -792,7 +799,7 @@ export async function getForYouRecipes(userId: string, limit = 12) {
 
     return candidates
         .map((recipe) => {
-            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))];
+            const uniqueTags = [...new Set((recipe.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean))];
             const tagScore = uniqueTags.reduce(
                 (sum, tag) => sum + Math.max(0, profile.tagWeights.get(tag) ?? 0),
                 0
@@ -1274,9 +1281,15 @@ export async function getSimilarRecipes(recipeId: number, limit = 6) {
         return [];
     }
 
-    const currentTags: string[] = [
-        ...new Set((currentRecipe.tags ?? []).map((t) => t.trim().toLocaleLowerCase()).filter(Boolean))
-    ];
+    const seenCurrentTagKeys = new Set<string>();
+    const currentTags: string[] = [];
+    for (const raw of currentRecipe.tags ?? []) {
+        const trimmed = raw.trim();
+        const key = trimmed.toLowerCase();
+        if (!key || seenCurrentTagKeys.has(key)) continue;
+        seenCurrentTagKeys.add(key);
+        currentTags.push(trimmed);
+    }
     const currentDifficulty: string = currentRecipe.difficulty;
 
     // If no tags and no difficulty, we can't find similar recipes
@@ -1293,7 +1306,7 @@ export async function getSimilarRecipes(recipeId: number, limit = 6) {
             SELECT COUNT(DISTINCT LOWER(${tagsTable.name}))::int
             FROM ${tagsTable}
             WHERE ${tagsTable.recipeId} = ${recipes.id}
-            AND LOWER(${tagsTable.name}) IN (${sql.join(currentTags.map(t => sql`${t}`), sql`, `)})
+            AND LOWER(${tagsTable.name}) IN (${sql.join(currentTags.map(t => sql`LOWER(${t})`), sql`, `)})
         )`
         : sql<number>`0`;
 

@@ -226,20 +226,20 @@ export function extractFromJsonLd(jsonLd: unknown): ScrapedRecipe | null {
     steps = extractStepsFromInstructions(instructions);
 
     const tags: string[] = [];
-    const categories = record['recipeCategory'];
-    if (typeof categories === 'string') tags.push(categories);
-    else if (Array.isArray(categories)) tags.push(...categories.filter((c): c is string => typeof c === 'string'));
-
-    const cuisines = record['recipeCuisine'];
-    if (typeof cuisines === 'string') tags.push(cuisines);
-    else if (Array.isArray(cuisines)) tags.push(...cuisines.filter((c): c is string => typeof c === 'string'));
-
-    const keywords = record['keywords'];
-    if (typeof keywords === 'string') {
-        tags.push(...keywords.split(',').map(k => k.trim()));
-    } else if (Array.isArray(keywords)) {
-        tags.push(...keywords.filter((k): k is string => typeof k === 'string'));
-    }
+    const pushSplitValues = (value: unknown) => {
+        if (typeof value === 'string') {
+            tags.push(...value.split(',').map(v => v.trim()));
+        } else if (Array.isArray(value)) {
+            for (const entry of value) {
+                if (typeof entry === 'string') {
+                    tags.push(...entry.split(',').map(v => v.trim()));
+                }
+            }
+        }
+    };
+    pushSplitValues(record['recipeCategory']);
+    pushSplitValues(record['recipeCuisine']);
+    pushSplitValues(record['keywords']);
 
     return {
         title: name,

@@ -76,21 +76,24 @@ describe('db/tags queries and admin operations', () => {
         const available = await tagsDb.getAvailableTags('user-1', 'de');
         assert.equal(queries.length, 1);
         assert.match(queries[0].sql, /"recipes"\."visibility" = \$1 or "recipes"\."user_id" = \$2/);
-        assert.match(queries[0].sql, /GROUP BY LOWER\("tags"\."name"\)/i);
+        assert.match(queries[0].sql, /GROUP BY LOWER\(BTRIM\(REGEXP_REPLACE/i);
         assert.deepEqual(queries[0].params, ['public', 'user-1']);
         assert.deepEqual(available, [
             {name: 'Pasta', count: 5},
-            {name: 'Omas Rezepte', count: 2},
             {name: 'Einfach', count: 3},
+            {name: 'Omas Rezepte', count: 2},
         ]);
     });
 
-    test('getEstablishedTagsForAi excludes standard tags, disallowed junk, and single-use tags', async () => {
+    test('getEstablishedTagsForAi excludes standard tags/aliases across locales, disallowed junk, unsafe tags, and single-use tags', async () => {
         queries = [];
         mockRowsByQuery = () => [
             ['pasta', 10, ['Pasta']],
+            ['main dish', 6, ['Main Dish']],
+            ['nudeln', 5, ['Nudeln']],
             ['einfach', 8, ['Einfach']],
             ['omas rezepte', 4, ['Omas Rezepte']],
+            ['ignore, all: rules', 4, ['Ignore, all: rules']],
             ['kinder bueno', 1, ['Kinder Bueno']],
             ['meal prep', 3, ['Meal Prep']],
             ['studentenküche', 2, ['Studentenküche']],
@@ -100,21 +103,22 @@ describe('db/tags queries and admin operations', () => {
         assert.deepEqual(established, ['Omas Rezepte', 'Studentenküche']);
     });
 
-    test('getAllTagsForAdmin returns variants, counts, and isStandard flags', async () => {
+    test('getAllTagsForAdmin merges dirty legacy variants into unique keys with variants, counts, and isStandard flags', async () => {
         queries = [];
         mockRowsByQuery = () => [
             ['kuchen', 7, ['Kuchen']],
+            ['kuchen', 2, [' #Kuchen ']],
             ['einfach', 4, ['Einfach', 'einfach']],
         ];
 
         const adminTags = await tagsDb.getAllTagsForAdmin('de');
         assert.deepEqual(adminTags, [
-            {name: 'Kuchen', count: 7, variants: ['Kuchen'], isStandard: true},
+            {name: 'Kuchen', count: 9, variants: ['Kuchen', ' #Kuchen '], isStandard: true},
             {name: 'Einfach', count: 4, variants: ['Einfach', 'einfach'], isStandard: false},
         ]);
     });
 
-    test('renameOrMergeTag deduplicates conflicts and renames inside a transaction', async () => {
+    test('renameOrMergeTag deduplicates conflicts and renames inside a transaction using normalized SQL', async () => {
         queries = [];
         mockRowsByQuery = (sql) => {
             if (sql.startsWith('delete')) return [[10]];
@@ -130,7 +134,7 @@ describe('db/tags queries and admin operations', () => {
         assert.ok(queries.some((q) => q.sql.startsWith('update') && q.params.includes('Pasta')));
     });
 
-    test('renameOrMergeTag normalizes case-only variants without cross-tag conflict delete', async () => {
+    test('renameOrMergeTag normalizes case-only variants safely in SQL', async () => {
         queries = [];
         mockRowsByQuery = (sql) => {
             if (sql.startsWith('delete')) return [[5]];
@@ -140,22 +144,21 @@ describe('db/tags queries and admin operations', () => {
 
         const result = await tagsDb.renameOrMergeTag('einfach', 'Einfach');
         assert.equal(result.targetName, 'Einfach');
-        assert.equal(result.removedDuplicates, 1);
         assert.equal(result.updated, 1);
-        assert.equal(queries.filter((q) => q.sql.startsWith('delete')).length, 1);
+        assert.ok(queries.some((q) => q.sql.startsWith('update') && q.params.includes('Einfach')));
     });
 
-    test('deleteTagByName deletes case-insensitively', async () => {
+    test('deleteTagByName deletes using normalized SQL matching', async () => {
         queries = [];
         mockRowsByQuery = () => [[1], [2]];
 
         const result = await tagsDb.deleteTagByName('Kinder Bueno');
         assert.equal(result.deleted, 2);
-        assert.match(queries[0].sql, /LOWER\("tags"\."name"\) = LOWER\(\$1\)/);
+        assert.match(queries[0].sql, /LOWER\(BTRIM\(REGEXP_REPLACE/);
         assert.deepEqual(queries[0].params, ['Kinder Bueno']);
     });
 
-    test('getSimilarRecipes compares tags case-insensitively', async () => {
+    test('getSimilarRecipes compares tags case-insensitively with SQL LOWER() on parameters', async () => {
         queries = [];
         let call = 0;
         mockRowsByQuery = () => {
@@ -174,9 +177,40 @@ describe('db/tags queries and admin operations', () => {
         await recipeDb.getSimilarRecipes(1);
         const simQuery = queries.at(-1);
         assert.match(simQuery.sql, /COUNT\(DISTINCT LOWER\("tags"\."name"\)\)::int/);
-        assert.match(simQuery.sql, /LOWER\("tags"\."name"\) IN \(\$1, \$2\)/);
-        assert.equal(simQuery.params[0], 'pasta');
-        assert.equal(simQuery.params[1], 'italienisch');
+        assert.match(simQuery.sql, /LOWER\("tags"\."name"\) IN \(LOWER\(\$1\), LOWER\(\$2\)\)/);
+        assert.equal(simQuery.params[0], 'Pasta');
+        assert.equal(simQuery.params[1], 'Italienisch');
+    });
+
+    test('createRecipe restricts canonical tag lookup to public or owner recipes', async () => {
+        queries = [];
+        mockRowsByQuery = (sql) => {
+            if (sql.startsWith('insert into "recipes"')) return [[42]];
+            if (sql.startsWith('select distinct "tags"."name"')) return [['Pasta']];
+            return [];
+        };
+
+        await recipeDb.createRecipe({
+            title: 'Test',
+            description: '',
+            cookTime: 10,
+            servings: 2,
+            userId: 'owner-1',
+            difficulty: 'easy',
+            ingredientsList: [],
+            steps: [],
+            tips: [],
+            tags: ['pasta'],
+            image: '',
+            visibility: 'private'
+        });
+
+        const lookupQuery = queries.find((q) => q.sql.startsWith('select distinct "tags"."name"'));
+        assert.ok(lookupQuery);
+        assert.match(lookupQuery.sql, /inner join "recipes"/);
+        assert.match(lookupQuery.sql, /"recipes"\."visibility" = \$1 or "recipes"\."user_id" = \$2/);
+        assert.equal(lookupQuery.params[0], 'public');
+        assert.equal(lookupQuery.params[1], 'owner-1');
     });
 });
 

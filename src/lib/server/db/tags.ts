@@ -1,12 +1,13 @@
-import {eq, or, sql} from 'drizzle-orm';
+import {eq, or, sql, type SQL} from 'drizzle-orm';
 import {getDb} from '$lib/server/db/index';
 import {recipes, tags as tagsTable} from '$lib/server/db/schema';
 import {
     canonicalizeTag,
     cleanTagName,
     isDisallowedAutoTag,
+    isSafeAiCustomTag,
     isStandardTag,
-    resolveTagLocale,
+    matchesStandardTag,
     tagKey
 } from '$lib/tags';
 
@@ -20,6 +21,10 @@ export interface AdminTagSummary {
     count: number;
     variants: string[];
     isStandard: boolean;
+}
+
+function normalizedTagExpr(expr: SQL): SQL<string> {
+    return sql<string>`LOWER(BTRIM(REGEXP_REPLACE(REGEXP_REPLACE(${expr}, '^#+\\s*', ''), '\\s+', ' ', 'g')))`;
 }
 
 /**
@@ -40,7 +45,7 @@ export function pickCanonicalVariant(variants: string[], locale?: string | null)
 
     const startsUpper = cleaned.find((v) => {
         const first = v.charAt(0);
-        return first !== first.toLocaleLowerCase() && first === first.toLocaleUpperCase();
+        return first !== first.toLowerCase() && first === first.toUpperCase();
     });
     if (startsUpper) return startsUpper;
 
@@ -69,33 +74,55 @@ export async function getAvailableTags(viewerId?: string, locale?: string | null
     const visibilityCondition = viewerId
         ? or(eq(recipes.visibility, 'public'), eq(recipes.userId, viewerId))
         : eq(recipes.visibility, 'public');
+    const normName = normalizedTagExpr(sql`${tagsTable.name}`);
 
     const rows = await db
         .select({
-            tagKey: sql<string>`LOWER(${tagsTable.name})`,
+            tagKey: normName,
             count: sql<number>`COUNT(DISTINCT ${tagsTable.recipeId})::int`,
             variants: sql<string[]>`ARRAY_AGG(DISTINCT ${tagsTable.name} ORDER BY ${tagsTable.name})`,
         })
         .from(tagsTable)
         .innerJoin(recipes, eq(recipes.id, tagsTable.recipeId))
         .where(visibilityCondition)
-        .groupBy(sql`LOWER(${tagsTable.name})`)
+        .groupBy(normName)
         .orderBy(
             sql`COUNT(DISTINCT ${tagsTable.recipeId}) DESC`,
-            sql`LOWER(${tagsTable.name}) ASC`
+            sql`${normName} ASC`
         );
 
-    return (rows as RawGroupedTagRow[])
-        .map((row) => ({
-            name: pickCanonicalVariant(normalizeVariants(row.variants), locale),
-            count: Number(row.count) || 0,
+    // Defense-in-depth merge by JS tagKey in case Postgres collation splits keys differently
+    const merged = new Map<string, { variants: string[]; count: number }>();
+    for (const row of rows as RawGroupedTagRow[]) {
+        const variants = normalizeVariants(row.variants);
+        const name = pickCanonicalVariant(variants, locale);
+        const key = tagKey(name);
+        const count = Number(row.count) || 0;
+        if (!key || count <= 0) continue;
+
+        const existing = merged.get(key);
+        if (existing) {
+            existing.count += count;
+            for (const v of variants) {
+                if (!existing.variants.includes(v)) existing.variants.push(v);
+            }
+        } else {
+            merged.set(key, {variants: [...variants], count});
+        }
+    }
+
+    return Array.from(merged.values())
+        .map((entry) => ({
+            name: pickCanonicalVariant(entry.variants, locale),
+            count: entry.count,
         }))
-        .filter((row) => row.name.length > 0 && row.count > 0);
+        .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
 }
 
 /**
  * Returns established custom tags from visible recipes (used on >= 2 recipes,
- * excluding curated standard tags and disallowed auto-tags) to provide as context to the AI.
+ * excluding curated standard tags/aliases, disallowed auto-tags, and unsafe strings)
+ * to provide as safe data context to the AI.
  */
 export async function getEstablishedTagsForAi(
     viewerId: string,
@@ -103,14 +130,13 @@ export async function getEstablishedTagsForAi(
     limit = 30
 ): Promise<string[]> {
     const available = await getAvailableTags(viewerId, locale);
-    const resolvedLocale = resolveTagLocale(locale);
 
     return available
         .filter((tag) =>
             tag.count >= 2 &&
-            tag.name.length <= 30 &&
+            isSafeAiCustomTag(tag.name) &&
             !isDisallowedAutoTag(tag.name) &&
-            !isStandardTag(tag.name, resolvedLocale)
+            !matchesStandardTag(tag.name)
         )
         .slice(0, limit)
         .map((tag) => tag.name);
@@ -122,36 +148,55 @@ export async function getEstablishedTagsForAi(
  */
 export async function getAllTagsForAdmin(locale?: string | null): Promise<AdminTagSummary[]> {
     const db = getDb();
+    const normName = normalizedTagExpr(sql`${tagsTable.name}`);
 
     const rows = await db
         .select({
-            tagKey: sql<string>`LOWER(${tagsTable.name})`,
+            tagKey: normName,
             count: sql<number>`COUNT(DISTINCT ${tagsTable.recipeId})::int`,
             variants: sql<string[]>`ARRAY_AGG(DISTINCT ${tagsTable.name} ORDER BY ${tagsTable.name})`,
         })
         .from(tagsTable)
-        .groupBy(sql`LOWER(${tagsTable.name})`)
+        .groupBy(normName)
         .orderBy(
             sql`COUNT(DISTINCT ${tagsTable.recipeId}) DESC`,
-            sql`LOWER(${tagsTable.name}) ASC`
+            sql`${normName} ASC`
         );
 
-    return (rows as RawGroupedTagRow[])
-        .map((row) => {
-            const variants = normalizeVariants(row.variants);
-            const name = pickCanonicalVariant(variants, locale);
+    const merged = new Map<string, { variants: string[]; count: number }>();
+    for (const row of rows as RawGroupedTagRow[]) {
+        const variants = normalizeVariants(row.variants);
+        const name = pickCanonicalVariant(variants, locale);
+        const key = tagKey(name);
+        if (!key) continue;
+
+        const count = Number(row.count) || 0;
+        const existing = merged.get(key);
+        if (existing) {
+            existing.count += count;
+            for (const v of variants) {
+                if (!existing.variants.includes(v)) existing.variants.push(v);
+            }
+        } else {
+            merged.set(key, {variants: [...variants], count});
+        }
+    }
+
+    return Array.from(merged.values())
+        .map((entry) => {
+            const name = pickCanonicalVariant(entry.variants, locale);
             return {
                 name,
-                count: Number(row.count) || 0,
-                variants,
+                count: entry.count,
+                variants: entry.variants,
                 isStandard: isStandardTag(name),
             };
         })
-        .filter((row) => row.name.length > 0);
+        .sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
 }
 
 /**
- * Renames a tag (matching case-insensitively) or merges it into an existing target tag.
+ * Renames a tag (matching normalized form) or merges it into an existing target tag.
  * Runs transactionally and safely removes any duplicate tags that would occur on the same recipe.
  */
 export async function renameOrMergeTag(
@@ -166,67 +211,71 @@ export async function renameOrMergeTag(
     }
 
     const db = getDb();
+    const normCol = normalizedTagExpr(sql`${tagsTable.name}`);
+    const normSource = normalizedTagExpr(sql`${source}`);
+    const normTarget = normalizedTagExpr(sql`${target}`);
+    const normExisting = normalizedTagExpr(sql.raw('existing.name'));
+    const normSub = normalizedTagExpr(sql.raw('t.name'));
 
     return db.transaction(async (tx) => {
-        const sameKey = tagKey(source) === tagKey(target);
         let removedDuplicates = 0;
 
-        if (!sameKey) {
-            // Remove source tag rows on recipes that already carry the target tag (case-insensitive)
-            const deletedConflicts = await tx
-                .delete(tagsTable)
-                .where(sql`
-                    LOWER(${tagsTable.name}) = LOWER(${source})
-                    AND EXISTS (
-                        SELECT 1
-                        FROM ${tagsTable} existing
-                        WHERE existing.recipe_id = ${tagsTable.recipeId}
-                          AND LOWER(existing.name) = LOWER(${target})
-                    )
-                `)
-                .returning({id: tagsTable.id});
-            removedDuplicates += deletedConflicts.length;
+        // 1. When merging two distinct keys (evaluated in SQL so collation matches Postgres),
+        //    remove source rows on recipes that already carry the target tag.
+        const deletedConflicts = await tx
+            .delete(tagsTable)
+            .where(sql`
+                ${normSource} <> ${normTarget}
+                AND ${normCol} = ${normSource}
+                AND EXISTS (
+                    SELECT 1
+                    FROM ${tagsTable} existing
+                    WHERE existing.recipe_id = ${tagsTable.recipeId}
+                      AND ${normExisting} = ${normTarget}
+                )
+            `)
+            .returning({id: tagsTable.id});
+        removedDuplicates += deletedConflicts.length;
 
-            // Also deduplicate any legacy duplicate case-variants of the target tag itself
-            const deletedTargetDupes = await tx
-                .delete(tagsTable)
-                .where(sql`
-                    LOWER(${tagsTable.name}) = LOWER(${target})
-                    AND ${tagsTable.id} NOT IN (
-                        SELECT MIN(t.id)
-                        FROM ${tagsTable} t
-                        WHERE LOWER(t.name) = LOWER(${target})
-                        GROUP BY t.recipe_id
-                    )
-                `)
-                .returning({id: tagsTable.id});
-            removedDuplicates += deletedTargetDupes.length;
-        }
-
-        // Deduplicate multiple case-variants of the source tag on the same recipe (keep lowest id)
+        // 2. Deduplicate multiple variants of the source tag on the same recipe (keep lowest id)
         const deletedSourceDupes = await tx
             .delete(tagsTable)
             .where(sql`
-                LOWER(${tagsTable.name}) = LOWER(${source})
+                ${normCol} = ${normSource}
                 AND ${tagsTable.id} NOT IN (
                     SELECT MIN(t.id)
                     FROM ${tagsTable} t
-                    WHERE LOWER(t.name) = LOWER(${source})
+                    WHERE ${normSub} = ${normSource}
                     GROUP BY t.recipe_id
                 )
             `)
             .returning({id: tagsTable.id});
         removedDuplicates += deletedSourceDupes.length;
 
-        // Rename remaining source rows (and unify target casing if merging)
+        // 3. Deduplicate any legacy variants of the target tag itself when merging
+        const deletedTargetDupes = await tx
+            .delete(tagsTable)
+            .where(sql`
+                ${normSource} <> ${normTarget}
+                AND ${normCol} = ${normTarget}
+                AND ${tagsTable.id} NOT IN (
+                    SELECT MIN(t.id)
+                    FROM ${tagsTable} t
+                    WHERE ${normSub} = ${normTarget}
+                    GROUP BY t.recipe_id
+                )
+            `)
+            .returning({id: tagsTable.id});
+        removedDuplicates += deletedTargetDupes.length;
+
+        // 4. Rename remaining source rows and unify target rows to exact target spelling
         const updatedRows = await tx
             .update(tagsTable)
             .set({name: target})
-            .where(
-                sameKey
-                    ? sql`LOWER(${tagsTable.name}) = LOWER(${source}) AND ${tagsTable.name} <> ${target}`
-                    : sql`LOWER(${tagsTable.name}) = LOWER(${source}) OR (LOWER(${tagsTable.name}) = LOWER(${target}) AND ${tagsTable.name} <> ${target})`
-            )
+            .where(sql`
+                (${normCol} = ${normSource} OR ${normCol} = ${normTarget})
+                AND ${tagsTable.name} <> ${target}
+            `)
             .returning({id: tagsTable.id});
 
         return {
@@ -238,7 +287,7 @@ export async function renameOrMergeTag(
 }
 
 /**
- * Deletes all tag assignments matching the given tag name (case-insensitively).
+ * Deletes all tag assignments matching the given normalized tag name.
  */
 export async function deleteTagByName(name: string): Promise<{ deleted: number }> {
     const cleaned = cleanTagName(name);
@@ -247,9 +296,12 @@ export async function deleteTagByName(name: string): Promise<{ deleted: number }
     }
 
     const db = getDb();
+    const normCol = normalizedTagExpr(sql`${tagsTable.name}`);
+    const normTarget = normalizedTagExpr(sql`${cleaned}`);
+
     const deleted = await db
         .delete(tagsTable)
-        .where(sql`LOWER(${tagsTable.name}) = LOWER(${cleaned})`)
+        .where(sql`${normCol} = ${normTarget}`)
         .returning({id: tagsTable.id});
 
     return {deleted: deleted.length};

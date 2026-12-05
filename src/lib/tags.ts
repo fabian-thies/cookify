@@ -82,7 +82,7 @@ export const STANDARD_TAG_DEFINITIONS: readonly StandardTagDefinition[] = [
         id: 'burger',
         category: 'category',
         labels: {de: 'Burger', en: 'Burger', es: 'Hamburguesa'},
-        aliases: ['burgers', 'sandwich', 'sandwiches', 'wrap', 'wraps', 'bocadillo']
+        aliases: ['burgers', 'hamburguesas']
     },
     {
         id: 'bowl',
@@ -272,7 +272,7 @@ export const STANDARD_TAG_DEFINITIONS: readonly StandardTagDefinition[] = [
         id: 'skillet',
         category: 'occasion',
         labels: {de: 'Pfanne', en: 'Skillet', es: 'Sartén'},
-        aliases: ['pfannengericht', 'pfanne & wok', 'wok', 'pan', 'stir-fry', 'stir fry', 'sarten']
+        aliases: ['pfannengericht', 'pfanne & wok', 'wok', 'frying pan', 'stir-fry', 'stir fry', 'sarten']
     },
     {
         id: 'one-pot',
@@ -384,8 +384,19 @@ export function cleanTagName(raw: string): string {
         .slice(0, MAX_TAG_LENGTH);
 }
 
+export const SAFE_AI_TAG_REGEX = /^[\p{L}\p{N} &'-]+$/u;
+
 export function tagKey(tag: string): string {
-    return cleanTagName(tag).toLocaleLowerCase();
+    return cleanTagName(tag).toLowerCase();
+}
+
+/**
+ * Validates that a custom tag is safe to include as data in AI prompts
+ * (no commas, punctuation, quotes, or control characters).
+ */
+export function isSafeAiCustomTag(tag: string): boolean {
+    const cleaned = cleanTagName(tag);
+    return cleaned.length >= 2 && cleaned.length <= 30 && SAFE_AI_TAG_REGEX.test(cleaned);
 }
 
 // Lookup index: lowercased label/alias -> StandardTagDefinition
@@ -452,6 +463,15 @@ export function isDisallowedAutoTag(tag: string): boolean {
     return DISALLOWED_AUTO_TAGS.has(key);
 }
 
+/**
+ * Checks whether a tag matches any curated standard tag label or alias in any locale.
+ */
+export function matchesStandardTag(tag: string): boolean {
+    const key = tagKey(tag);
+    if (!key) return false;
+    return standardLookup.has(key);
+}
+
 function buildLookupMap(values?: Iterable<string>): Map<string, string> {
     const map = new Map<string, string>();
     if (!values) return map;
@@ -467,8 +487,8 @@ function buildLookupMap(values?: Iterable<string>): Map<string, string> {
 
 function capitalizeIfAllLower(value: string): string {
     if (!value) return value;
-    if (value === value.toLocaleLowerCase() && value !== value.toLocaleUpperCase()) {
-        return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+    if (value === value.toLowerCase() && value !== value.toUpperCase()) {
+        return value.charAt(0).toUpperCase() + value.slice(1);
     }
     return value;
 }
@@ -574,22 +594,22 @@ export function resolveAutoTag(
 
     const locale = resolveTagLocale(options.locale);
 
-    // 1. Exact match or cross-locale synonym match against curated standard catalog
+    // 1. Keep explicitly preserved tags untouched (e.g. manual custom tags during AI edit)
+    const preserveMap = options.preserveMap ?? buildLookupMap(options.preserveTags);
+    const preserved = preserveMap.get(key);
+    if (preserved) {
+        return preserved;
+    }
+
+    // 2. Exact match or cross-locale synonym match against curated standard catalog
     const standardDef = standardLookup.get(key);
     if (standardDef) {
         return standardDef.labels[locale];
     }
 
-    // 2. Reject known junk/redundant tags (difficulty, speed, filler adjectives)
+    // 3. Reject known junk/redundant tags (difficulty, speed, filler adjectives)
     if (DISALLOWED_AUTO_TAGS.has(key)) {
         return null;
-    }
-
-    // 3. Match against explicitly preserved tags (e.g. existing custom tags during AI edit)
-    const preserveMap = options.preserveMap ?? buildLookupMap(options.preserveTags);
-    const preserved = preserveMap.get(key);
-    if (preserved) {
-        return preserved;
     }
 
     // 4. Match against established custom DB tags
