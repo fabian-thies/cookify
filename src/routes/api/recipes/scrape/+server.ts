@@ -5,6 +5,8 @@ import { UnsafeRemoteUrlError } from '$lib/server/remote-image.js';
 import { generateRecipeFromHtml } from '$lib/server/ai/index.js';
 import { isAiAvailable } from '$lib/server/ai/availability.js';
 import { checkAiRateLimit } from '$lib/server/ai/rate-limit.js';
+import { getEstablishedTagsForAi } from '$lib/server/db/tags.js';
+import { MAX_AI_TAGS, normalizeAutoTags } from '$lib/tags.js';
 import { getLocale } from '$lib/paraglide/runtime';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
@@ -51,11 +53,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
     const scraped = scrapeRecipeFromHtml(html, url);
     const needsAiFallback = !scraped || scraped.ingredients.length === 0 || scraped.steps.length === 0;
+    const locale = getLocale();
+    const existingTags = await getEstablishedTagsForAi(locals.user.id, locale).catch(() => []);
 
     if (needsAiFallback) {
         try {
             if (await isAiAvailable() && checkAiRateLimit(locals.user.id)) {
-                return json(await generateRecipeFromHtml(html, url, getLocale()));
+                return json(await generateRecipeFromHtml(html, url, locale, existingTags));
             }
         } catch (err) {
             console.error('AI recipe import fallback failed:', err);
@@ -63,7 +67,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     }
 
     if (scraped) {
-        return json(scraped);
+        return json({
+            ...scraped,
+            tags: normalizeAutoTags(scraped.tags, {
+                locale,
+                existingTags,
+                limit: MAX_AI_TAGS
+            })
+        });
     }
 
     return json({ error: 'No recipe found on this page.' }, { status: 404 });

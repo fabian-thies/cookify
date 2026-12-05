@@ -1,5 +1,11 @@
 import heicConvert from 'heic-convert';
 import {env} from '$env/dynamic/private';
+import {
+    getStandardTagGroups,
+    MAX_AI_TAGS,
+    normalizeAutoTags,
+    resolveTagLocale
+} from '$lib/tags';
 
 /**
  * Minimal OpenAI-compatible client used for all AI features.
@@ -59,7 +65,34 @@ function languageName(locale: string): string {
     return 'English';
 }
 
-function systemPrompt(locale: string): string {
+export function buildTagPromptSection(locale: string, existingTags: string[] = []): string {
+    const resolved = resolveTagLocale(locale);
+    const groups = getStandardTagGroups(resolved);
+    const cleanedExisting = existingTags
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 30);
+
+    const lines = [
+        `Tagging rules (STRICT):`,
+        `- Return 2 to ${MAX_AI_TAGS} tags (maximum ${MAX_AI_TAGS}).`,
+        `- ONLY select tags from the allowed lists below using their exact spelling and capitalization.`,
+        `- Do NOT invent new tags, synonyms, or spelling variants.`,
+        `- NEVER use individual ingredients (e.g. cheese, tomato, chicken), difficulty words (easy/hard), speed words (quick/fast), brand names, specific recipe titles, or subjective adjectives (creamy, delicious, classic).`,
+        `- Allowed Category/Course tags: ${groups.category.join(', ')}`,
+        `- Allowed Cuisine tags: ${groups.cuisine.join(', ')}`,
+        `- Allowed Diet tags (only if truly applicable): ${groups.diet.join(', ')}`,
+        `- Allowed Method/Occasion tags: ${groups.occasion.join(', ')}`
+    ];
+
+    if (cleanedExisting.length > 0) {
+        lines.push(`- Additional allowed custom tags already used in this cookbook: ${cleanedExisting.join(', ')}`);
+    }
+
+    return lines.join('\n');
+}
+
+function systemPrompt(locale: string, existingTags: string[] = []): string {
     return `You are Cookify's recipe assistant. You create, extract, adapt and estimate recipes.
 Always answer with exactly one JSON object and nothing else.
 Write all human-readable text in ${languageName(locale)}.
@@ -76,6 +109,7 @@ The JSON must use this shape:
   "tips": [string],
   "nutrition": {"calories": number, "protein": number, "carbs": number, "fat": number, "fiber": number}
 }
+${buildTagPromptSection(locale, existingTags)}
 Nutrition is per serving. calories is kcal, all other values are grams. Use numbers, never strings.
 Never return markdown or explanations.`;
 }
@@ -168,7 +202,16 @@ function normalizeNutrition(value: unknown): AiNutrition | null {
     return Object.values(nutrition).some((value) => value !== null) ? nutrition : null;
 }
 
-function normalizeRecipe(raw: unknown, options: { sourceUrl?: string | null; image?: string | null } = {}): AiRecipe {
+export function normalizeRecipe(
+    raw: unknown,
+    options: {
+        sourceUrl?: string | null;
+        image?: string | null;
+        locale?: string;
+        existingTags?: string[];
+        preserveTags?: string[];
+    } = {}
+): AiRecipe {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         throw new Error('AI returned an invalid recipe');
     }
@@ -221,7 +264,14 @@ function normalizeRecipe(raw: unknown, options: { sourceUrl?: string | null; ima
         difficulty: normalizeDifficulty(data.difficulty),
         ingredients,
         steps,
-        tags: [...new Set(toStringArray(data.tags, 20))],
+        tags: normalizeAutoTags(toStringArray(data.tags, 20), {
+            locale: options.locale,
+            existingTags: options.existingTags,
+            preserveTags: options.preserveTags,
+            limit: options.preserveTags?.length
+                ? Math.max(MAX_AI_TAGS, options.preserveTags.length)
+                : MAX_AI_TAGS
+        }),
         tips: toStringArray(data.tips, 20),
         nutrition: normalizeNutrition(data.nutrition),
         sourceUrl: options.sourceUrl ?? null
@@ -482,19 +532,24 @@ export function extractOgImage(html: string, pageUrl: string): string | null {
     return null;
 }
 
-export async function generateRecipeFromText(prompt: string, locale: string): Promise<AiRecipe> {
+export async function generateRecipeFromText(
+    prompt: string,
+    locale: string,
+    existingTags: string[] = []
+): Promise<AiRecipe> {
     const raw = await chatJson(
-        systemPrompt(locale),
+        systemPrompt(locale, existingTags),
         `Create a complete recipe for: ${prompt.trim()}\n\nInclude estimated nutrition per serving.`
     );
 
-    return normalizeRecipe(raw);
+    return normalizeRecipe(raw, {locale, existingTags});
 }
 
 export async function generateRecipeFromImage(
     file: File,
     mode: Exclude<AiRecipeMode, 'text'>,
-    locale: string
+    locale: string,
+    existingTags: string[] = []
 ): Promise<AiRecipe> {
     const image = await fileToImage(file);
 
@@ -505,20 +560,25 @@ export async function generateRecipeFromImage(
     };
 
     const raw = await chatJson(
-        systemPrompt(locale),
+        systemPrompt(locale, existingTags),
         `${instructions[mode]}\n\nReturn the full recipe JSON, including estimated nutrition per serving.`,
         image
     );
 
-    return normalizeRecipe(raw);
+    return normalizeRecipe(raw, {locale, existingTags});
 }
 
-export async function generateRecipeFromHtml(html: string, url: string, locale: string): Promise<AiRecipe> {
+export async function generateRecipeFromHtml(
+    html: string,
+    url: string,
+    locale: string,
+    existingTags: string[] = []
+): Promise<AiRecipe> {
     const text = htmlToText(html);
     if (!text) throw new Error('Page has no readable content');
 
     const raw = await chatJson(
-        systemPrompt(locale),
+        systemPrompt(locale, existingTags),
         `Extract the recipe from this web page. If something is missing, estimate it sensibly.
 URL: ${url}
 
@@ -528,26 +588,35 @@ ${text}`
 
     return normalizeRecipe(raw, {
         sourceUrl: url,
-        image: extractOgImage(html, url)
+        image: extractOgImage(html, url),
+        locale,
+        existingTags
     });
 }
 
 export async function adjustRecipe(
     recipe: AiRecipe,
     instruction: string,
-    locale: string
+    locale: string,
+    existingTags: string[] = []
 ): Promise<AiRecipe> {
     const raw = await chatJson(
-        systemPrompt(locale),
+        systemPrompt(locale, existingTags),
         `Here is the current recipe as JSON:
 ${JSON.stringify(recipe)}
 
 Apply this change: ${instruction.trim()}
 
-Keep everything that does not need to change and return the complete updated recipe JSON.`
+Keep everything that does not need to change (including valid existing tags unless the change affects them) and return the complete updated recipe JSON.`
     );
 
-    return normalizeRecipe(raw, {sourceUrl: recipe.sourceUrl, image: recipe.image});
+    return normalizeRecipe(raw, {
+        sourceUrl: recipe.sourceUrl,
+        image: recipe.image,
+        locale,
+        existingTags,
+        preserveTags: recipe.tags
+    });
 }
 
 export async function estimateNutritionForRecipe(recipe: AiRecipe): Promise<AiNutrition> {

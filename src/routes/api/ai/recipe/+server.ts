@@ -10,6 +10,7 @@ import {
 } from '$lib/server/ai';
 import {isAiAvailable} from '$lib/server/ai/availability';
 import {checkAiRateLimit} from '$lib/server/ai/rate-limit';
+import {getEstablishedTagsForAi} from '$lib/server/db/tags';
 
 const MODES: Exclude<AiRecipeMode, 'text'>[] = ['recipe-photo', 'dish-photo', 'ingredients-photo'];
 
@@ -42,6 +43,8 @@ export const POST: RequestHandler = async ({request, locals}) => {
     }
 
     const action = String(formData.get('action') ?? 'generate');
+    const locale = getLocale();
+    const existingTags = await getEstablishedTagsForAi(locals.user.id, locale).catch(() => []);
 
     try {
         if (action === 'adjust') {
@@ -69,7 +72,7 @@ export const POST: RequestHandler = async ({request, locals}) => {
                 return json({error: 'Invalid recipe data'}, {status: 400});
             }
 
-            return json(await adjustRecipe(recipe, instruction, getLocale()));
+            return json(await adjustRecipe(recipe, instruction, locale, existingTags));
         }
 
         if (action !== 'generate') {
@@ -88,7 +91,7 @@ export const POST: RequestHandler = async ({request, locals}) => {
                 return json({error: 'Prompt is too long'}, {status: 400});
             }
 
-            return json(await generateRecipeFromText(prompt, getLocale()));
+            return json(await generateRecipeFromText(prompt, locale, existingTags));
         }
 
         if (!MODES.includes(mode as Exclude<AiRecipeMode, 'text'>)) {
@@ -103,7 +106,7 @@ export const POST: RequestHandler = async ({request, locals}) => {
             return json({error: 'Image is too large'}, {status: 400});
         }
 
-        return json(await generateRecipeFromImage(image, mode as Exclude<AiRecipeMode, 'text'>, getLocale()));
+        return json(await generateRecipeFromImage(image, mode as Exclude<AiRecipeMode, 'text'>, locale, existingTags));
     } catch (error) {
         console.error('AI recipe request failed:', error);
         return json({error: 'AI request failed'}, {status: 502});

@@ -152,6 +152,10 @@ const scrapeRoute = loadModule('src/routes/api/recipes/scrape/+server.ts', {
     '$lib/server/ai/rate-limit.js': {
         checkAiRateLimit: () => false,
     },
+    '$lib/server/db/tags.js': {
+        getEstablishedTagsForAi: async () => [],
+    },
+    '$lib/tags.js': loadModule('src/lib/tags.ts'),
     '$lib/paraglide/runtime': {
         getLocale: () => 'en',
     },
