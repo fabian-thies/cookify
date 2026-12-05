@@ -18,8 +18,10 @@ function loadModule(path, imports = {}) {
 }
 
 const recipeSource = loadModule('src/lib/recipe-source.ts');
+const tagsModule = loadModule('src/lib/tags.ts');
 const {parseRecipeFormData} = loadModule('src/lib/server/utils.ts', {
-    '../recipe-source': recipeSource
+    '../recipe-source': recipeSource,
+    '../tags': tagsModule
 });
 
 function buildFormData(overrides = {}) {

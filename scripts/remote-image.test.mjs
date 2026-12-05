@@ -114,7 +114,8 @@ function loadModule(path, dependencies = imports) {
     return exports;
 }
 imports['$lib/server/utils'] = loadModule('src/lib/server/utils.ts', {
-    '../recipe-source': loadModule('src/lib/recipe-source.ts')
+    '../recipe-source': loadModule('src/lib/recipe-source.ts'),
+    '../tags': loadModule('src/lib/tags.ts')
 });
 const create = loadModule('src/routes/(app)/recipe/create/+page.server.ts').actions.createRecipe;
 const edit = loadModule('src/routes/(app)/recipe/[recipeId=integer]/edit/+page.server.ts').actions.updateRecipe;

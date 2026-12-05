@@ -1,5 +1,6 @@
 import {hash, verify} from "@node-rs/argon2";
 import {normalizeRecipeSourceUrl} from "../recipe-source";
+import {normalizeManualTags} from "../tags";
 
 export class InvalidRecipeSourceUrlError extends Error {}
 
@@ -142,12 +143,14 @@ export function parseRecipeFormData(formData: FormData): {
         stepsArr.push(str);
     }
 
+    const rawTags: string[] = [];
     for (const tag of formData.getAll("tags[]")) {
-        const str = tag.toString().trim();
-        if (str !== "") {
-            tagsArr.push(str);
+        const str = tag.toString();
+        if (str.trim() !== "") {
+            rawTags.push(str);
         }
     }
+    tagsArr.push(...normalizeManualTags(rawTags));
 
     for (const tip of formData.getAll("tips[]")) {
         const str = tip.toString().trim();
