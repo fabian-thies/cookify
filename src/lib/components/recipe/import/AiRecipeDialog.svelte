@@ -2,12 +2,12 @@
     import * as Dialog from "$lib/components/ui/dialog/index.js";
     import * as Tabs from "$lib/components/ui/tabs/index.js";
     import {Button, buttonVariants} from "$lib/components/ui/button/index.js";
-    import {Input} from "$lib/components/ui/input/index.js";
     import {Label} from "$lib/components/ui/label/index.js";
     import {Textarea} from "$lib/components/ui/textarea/index.js";
     import {Checkbox} from "$lib/components/ui/checkbox/index.js";
     import {Spinner} from "$lib/components/ui/spinner/index.js";
     import SelectComponent from "$lib/components/ui/select/SelectComponent.svelte";
+    import PhotoPicker from "$lib/components/recipe/form/PhotoPicker.svelte";
     import {m} from "$lib/paraglide/messages";
     import {toast} from "svelte-sonner";
     import {Sparkles} from "lucide-svelte";
@@ -22,7 +22,8 @@
     let open = $state(false);
     let tab = $state("text");
     let prompt = $state("");
-    let fileList = $state<FileList | undefined>(undefined);
+    let selectedPhoto = $state<File | null>(null);
+    let photoPicker = $state<ReturnType<typeof PhotoPicker> | null>(null);
     let mode = $state("recipe-photo");
     let useAsCover = $state(false);
     let loading = $state(false);
@@ -57,7 +58,7 @@
             formData.append("mode", "text");
             formData.append("prompt", prompt.trim());
         } else {
-            const file = fileList?.[0];
+            const file = selectedPhoto;
             if (!file) {
                 error = m["recipe.ai.error"]();
                 return;
@@ -83,15 +84,16 @@
 
             const recipe = await response.json() as AiRecipeResult;
 
-            if (tab === "photo" && useAsCover && fileList?.[0]) {
-                coverUrl = URL.createObjectURL(fileList[0]);
+            if (tab === "photo" && useAsCover && selectedPhoto) {
+                coverUrl = URL.createObjectURL(selectedPhoto);
                 recipe.image = coverUrl;
             }
 
             await onImport(recipe);
             open = false;
             prompt = "";
-            fileList = undefined;
+            photoPicker?.clear();
+            selectedPhoto = null;
             toast.success(m["recipe.ai.success"]());
         } catch (err) {
             if ((err as Error)?.name !== "AbortError") {
@@ -115,7 +117,7 @@
             <Sparkles size={16}/>
             {m["recipe.ai.button"]()}
     </Dialog.Trigger>
-    <Dialog.Content class="sm:max-w-[550px]">
+    <Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-[550px]">
         <Dialog.Header>
             <Dialog.Title class="flex items-center gap-2">
                 <Sparkles size={18}/>
@@ -145,16 +147,14 @@
             </Tabs.Content>
 
             <Tabs.Content value="photo" class="flex flex-col gap-4 mt-4">
-                <div class="flex flex-col gap-1.5">
-                    <Label for="ai-photo">{m["recipe.ai.photoLabel"]()}</Label>
-                    <Input
-                        id="ai-photo"
-                        type="file"
-                        accept="image/*"
-                        bind:files={fileList}
-                        disabled={loading}
-                    />
-                </div>
+                <PhotoPicker
+                    bind:this={photoPicker}
+                    idPrefix="ai-photo"
+                    name={null}
+                    label={m["recipe.ai.photoLabel"]()}
+                    bind:file={selectedPhoto}
+                    disabled={loading}
+                />
 
                 <div class="flex flex-col gap-1.5">
                     <Label for="ai-photo-mode">{m["recipe.ai.photoModeLabel"]()}</Label>

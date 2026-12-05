@@ -6,7 +6,23 @@
     import * as Tabs from "$lib/components/ui/tabs";
     import {imageVariantUrl} from "$lib/images";
 
-    let {image, required = false}: {image?: string; required?: boolean} = $props();
+    let {
+        image,
+        required = false,
+        disabled = false,
+        idPrefix = 'picture',
+        name = 'picture',
+        label,
+        file = $bindable<File | null>(null)
+    }: {
+        image?: string;
+        required?: boolean;
+        disabled?: boolean;
+        idPrefix?: string;
+        name?: string | null;
+        label?: string;
+        file?: File | null;
+    } = $props();
     let input: HTMLInputElement;
     let urlInput = $state<HTMLInputElement | null>(null);
     let files = $state<FileList>();
@@ -17,9 +33,19 @@
     let remoteError = $state(false);
     let previewUrl = $state('');
     let previewFailed = $state(false);
+    const inputId = $derived(idPrefix);
+    const urlInputId = $derived(idPrefix === 'picture' ? 'pictureUrl' : `${idPrefix}-url`);
+    const labelId = $derived(`${idPrefix}-label`);
+    const hintId = $derived(`${idPrefix}-hint`);
+    const urlHintId = $derived(`${idPrefix}-url-hint`);
+    const statusId = $derived(`${idPrefix}-status`);
     const selectedFile = $derived(source === 'upload' ? files?.[0] : remoteFiles?.[0]);
     const tooLarge = $derived(!!selectedFile && selectedFile.size > 15 * 1024 * 1024);
     const hasSelection = $derived(!!selectedFile || (source === 'link' && !!pictureUrl));
+
+    $effect(() => {
+        file = !tooLarge && selectedFile ? selectedFile : null;
+    });
 
     $effect(() => {
         const url = selectedFile ? URL.createObjectURL(selectedFile) : '';
@@ -83,27 +109,37 @@
             pictureUrl = '';
             urlInput?.focus();
         } else {
-            input.value = '';
+            if (input) input.value = '';
             files = undefined;
-            input.dispatchEvent(new Event('change', {bubbles: true}));
-            input.focus();
+            input?.dispatchEvent(new Event('change', {bubbles: true}));
+            input?.focus();
         }
+    }
+
+    export function clear() {
+        pictureUrl = '';
+        remoteFiles = undefined;
+        remoteError = false;
+        remoteLoading = false;
+        if (input) input.value = '';
+        files = undefined;
+        file = null;
     }
 </script>
 
 <div class="min-w-0 space-y-3">
-    <p id="picture-label" class="text-sm font-medium">{m["recipe.form.details.previewLabel"]()}</p>
+    <p id={labelId} class="text-sm font-medium">{label ?? m["recipe.form.details.previewLabel"]()}</p>
     <Tabs.Root bind:value={source} class="gap-3">
-        <Tabs.List class="grid min-h-11 w-full grid-cols-2" aria-labelledby="picture-label">
-            <Tabs.Trigger value="upload"><Camera class="size-4" aria-hidden="true"/>{m["recipe.form.details.photoUpload"]()}</Tabs.Trigger>
-            <Tabs.Trigger value="link"><Link class="size-4" aria-hidden="true"/>{m["recipe.form.details.photoLink"]()}</Tabs.Trigger>
+        <Tabs.List class="grid min-h-11 w-full grid-cols-2" aria-labelledby={labelId}>
+            <Tabs.Trigger value="upload" {disabled}><Camera class="size-4" aria-hidden="true"/>{m["recipe.form.details.photoUpload"]()}</Tabs.Trigger>
+            <Tabs.Trigger value="link" {disabled}><Link class="size-4" aria-hidden="true"/>{m["recipe.form.details.photoLink"]()}</Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="upload">
             <div class="group relative overflow-hidden rounded-xl border border-border bg-muted/40 transition-colors hover:bg-accent/40 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background">
-                <input bind:this={input} bind:files id="picture" name="picture" type="file" accept="image/*"
-                       disabled={source !== 'upload'} onchange={() => source = 'upload'} {required} aria-describedby="picture-hint picture-status"
+                <input bind:this={input} bind:files id={inputId} name={name || undefined} type="file" accept="image/*"
+                       disabled={disabled || source !== 'upload'} onchange={() => source = 'upload'} {required} aria-describedby={`${hintId} ${statusId}`}
                        aria-invalid={tooLarge} aria-label={selectedFile || image ? m["recipe.form.details.changePhoto"]() : m["recipe.form.details.choosePhoto"]()}
-                       class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"/>
+                       class="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"/>
                 {#if (previewUrl || image) && source === 'upload' && !previewFailed}
                     <img src={previewUrl || imageVariantUrl(image, 'medium')} alt={m["recipe.form.details.photoPreview"]()}
                          class="aspect-[4/3] w-full object-cover" decoding="async" onerror={() => previewFailed = true}/>
@@ -118,19 +154,19 @@
                     {selectedFile || image ? m["recipe.form.details.changePhoto"]() : m["recipe.form.details.choosePhoto"]()}
                 </div>
             </div>
-            <p id="picture-hint" class="mt-2 text-sm text-muted-foreground">{m["recipe.form.details.photoHint"]()}</p>
+            <p id={hintId} class="mt-2 text-sm text-muted-foreground">{m["recipe.form.details.photoHint"]()}</p>
         </Tabs.Content>
         <Tabs.Content value="link" class="space-y-3">
             <div class="space-y-2">
-                <label for="pictureUrl" class="text-sm font-medium">{m["recipe.form.details.photoLink"]()}</label>
-                <Input bind:ref={urlInput} id="pictureUrl" type="url" bind:value={pictureUrl}
+                <label for={urlInputId} class="text-sm font-medium">{m["recipe.form.details.photoLink"]()}</label>
+                <Input bind:ref={urlInput} id={urlInputId} type="url" bind:value={pictureUrl}
                        placeholder="https://example.com/image.jpg" maxlength={2048} required={required}
-                       disabled={source !== 'link'} onblur={() => {
+                       disabled={disabled || source !== 'link'} onblur={() => {
                            if (urlInput?.validity.typeMismatch) remoteError = true;
-                       }} aria-invalid={remoteError} aria-describedby="picture-url-hint picture-status"/>
-                <p id="picture-url-hint" class="text-sm text-muted-foreground">{m["recipe.form.details.photoUrlHint"]()}</p>
+                       }} aria-invalid={remoteError} aria-describedby={`${urlHintId} ${statusId}`}/>
+                <p id={urlHintId} class="text-sm text-muted-foreground">{m["recipe.form.details.photoUrlHint"]()}</p>
             </div>
-            <input type="file" name="picture" bind:files={remoteFiles} disabled={source !== 'link'} hidden/>
+            <input type="file" name={name || undefined} bind:files={remoteFiles} disabled={disabled || source !== 'link'} hidden/>
             <div class="overflow-hidden rounded-xl border border-border bg-muted/40" aria-busy={remoteLoading}>
                 {#if remoteLoading}
                     <div class="flex aspect-[4/3] items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
@@ -148,7 +184,7 @@
             </div>
         </Tabs.Content>
     </Tabs.Root>
-    <div id="picture-status" aria-live="polite" class="space-y-2">
+    <div id={statusId} aria-live="polite" class="space-y-2">
         {#if source === 'link' && (remoteError || previewFailed)}
             <p class="text-sm text-destructive">{m["recipe.form.details.photoImportError"]()}</p>
         {:else if source === 'link' && remoteFiles?.length && !remoteLoading}
@@ -159,7 +195,7 @@
         {#if tooLarge}<p class="text-sm text-destructive">{m["recipe.form.details.photoTooLarge"]()}</p>{/if}
     </div>
     {#if hasSelection}
-        <Button type="button" variant="outline" class="min-h-11 w-full" onclick={resetSelection}>
+        <Button type="button" variant="outline" class="min-h-11 w-full" {disabled} onclick={resetSelection}>
             {m["recipe.form.details.resetPhoto"]()}
         </Button>
     {/if}
