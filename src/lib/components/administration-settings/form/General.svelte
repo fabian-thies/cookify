@@ -9,6 +9,7 @@
 
     import {createColumns} from "../../../../routes/(app)/administration/columns";
     import DataTable from "../../../../routes/(app)/administration/data-table.svelte";
+    import TagManager from "../TagManager.svelte";
     import {Checkbox} from "$lib/components/ui/checkbox";
     import {updateAiEnabled, updateAllowRegistrations} from "$lib/functions/site.remote";
     import {toast} from "svelte-sonner";
@@ -183,6 +184,7 @@
             <Tabs.List>
                 <Tabs.Trigger value="account">{m["admin.tabs.general"]()}</Tabs.Trigger>
                 <Tabs.Trigger value="users">{m["admin.tabs.users"]()}</Tabs.Trigger>
+                <Tabs.Trigger value="tags">{m["admin.tabs.tags"]()}</Tabs.Trigger>
                 <Tabs.Trigger value="backups">{m["admin.tabs.backups"]()}</Tabs.Trigger>
                 <Tabs.Trigger value="ai">{m["admin.tabs.ai"]()}</Tabs.Trigger>
             </Tabs.List>
@@ -210,6 +212,10 @@
                     </div>
                     <DataTable data={users} {columns} />
                 </div>
+            </Tabs.Content>
+
+            <Tabs.Content value="tags" class="mt-4">
+                <TagManager />
             </Tabs.Content>
 
             <Tabs.Content value="backups" class="mt-4 space-y-8">
