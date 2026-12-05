@@ -333,7 +333,7 @@
                     {#each renameSuggestions as suggestion (suggestion)}
                         <button
                             type="button"
-                            class="rounded-full border border-border bg-background px-2.5 py-1 text-xs transition hover:bg-accent"
+                            class="rounded-full border border-border bg-background px-2.5 py-1 text-xs transition hover:bg-accent dark:bg-input/20 dark:hover:bg-input/40"
                             onclick={() => renameTarget = suggestion}
                         >
                             {suggestion}

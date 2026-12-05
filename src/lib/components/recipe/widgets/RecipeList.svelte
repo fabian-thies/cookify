@@ -105,7 +105,13 @@
     let lastNotifiedQueryKey = "";
 
     onMount(() => {
-        mounted = true;
+        let active = true;
+        queueMicrotask(() => {
+            if (active) mounted = true;
+        });
+        return () => {
+            active = false;
+        };
     });
 
     afterNavigate(({to}) => {
@@ -451,7 +457,7 @@
                             </span>
                         {/if}
                     </Popover.Trigger>
-                    <Popover.Content class="max-h-[70dvh] w-[calc(100vw-2rem)] overflow-y-auto border-border/70 bg-popover shadow-xl sm:w-80" align="end">
+                    <Popover.Content class="scrollbar-thin max-h-[70dvh] w-[calc(100vw-2rem)] overflow-y-auto border-border/70 bg-popover shadow-xl sm:w-80" align="end">
                         <div class="flex flex-col gap-4">
                             <div class="flex items-center justify-between">
                                 <h4 class="flex items-center gap-2 text-sm font-semibold">
@@ -503,47 +509,61 @@
                                     {/if}
                                 </div>
                                 {#if availableTagOptions.length === 0}
-                                    <p class="rounded-md border border-input bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                                    <p class="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground dark:bg-input/20">
                                         {m["recipe.list.tagsEmpty"]()}
                                     </p>
                                 {:else}
-                                    {#if availableTagOptions.length > 6}
-                                        <div class="flex h-9 items-center gap-1.5 rounded-md border border-input bg-background px-2.5">
-                                            <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>
-                                            <input
-                                                type="search"
-                                                bind:value={tagSearch}
-                                                placeholder={m["recipe.list.tagsSearchPlaceholder"]()}
-                                                aria-label={m["recipe.list.tagsSearchPlaceholder"]()}
-                                                class="h-full min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground/70"
-                                            />
-                                        </div>
-                                    {/if}
-                                    <div class="max-h-48 overflow-y-auto rounded-md border border-input bg-background p-1" role="listbox" aria-label={m["recipe.list.tagsGroupLabel"]()}>
-                                        {#if filteredTagOptions.length === 0}
-                                            <p class="px-2 py-3 text-center text-xs text-muted-foreground">{m["recipe.list.tagsEmpty"]()}</p>
-                                        {:else}
-                                            {#each filteredTagOptions as tag (tag.name)}
-                                                {@const isSelected = !!selectedTag && tagKey(selectedTag) === tagKey(tag.name)}
-                                                <button
-                                                    type="button"
-                                                    role="option"
-                                                    aria-selected={isSelected}
-                                                    class="flex min-h-8 w-full items-center justify-between gap-2 rounded-sm px-2 py-1 text-left text-sm transition-colors {isSelected ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent/60'}"
-                                                    onclick={() => {
-                                                        selectedTag = isSelected ? "" : tag.name;
-                                                    }}
-                                                >
-                                                    <span class="flex min-w-0 items-center gap-1.5">
-                                                        <Check class="size-3.5 shrink-0 {isSelected ? 'opacity-100 text-primary' : 'opacity-0'}" aria-hidden="true"/>
-                                                        <span class="truncate">{tag.name}</span>
-                                                    </span>
-                                                    {#if tag.count > 0}
-                                                        <span class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{tag.count}</span>
-                                                    {/if}
-                                                </button>
-                                            {/each}
+                                    <div class="overflow-hidden rounded-lg border border-border bg-background transition-[color,box-shadow] has-[input:focus]:border-ring has-[input:focus]:ring-[3px] has-[input:focus]:ring-ring/40 dark:bg-input/20">
+                                        {#if availableTagOptions.length > 6}
+                                            <div class="flex h-9 items-center gap-2 border-b border-border px-2.5">
+                                                <Search class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>
+                                                <input
+                                                    type="search"
+                                                    bind:value={tagSearch}
+                                                    placeholder={m["recipe.list.tagsSearchPlaceholder"]()}
+                                                    aria-label={m["recipe.list.tagsSearchPlaceholder"]()}
+                                                    class="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground/70 md:text-sm [&::-webkit-search-cancel-button]:appearance-none"
+                                                />
+                                                {#if tagSearch}
+                                                    <button
+                                                        type="button"
+                                                        aria-label={m["search.clear"]()}
+                                                        class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                                                        onclick={() => tagSearch = ""}
+                                                    >
+                                                        <X class="size-3.5"/>
+                                                    </button>
+                                                {/if}
+                                            </div>
                                         {/if}
+                                        <div class="scrollbar-thin max-h-48 overflow-y-auto p-1" role="listbox" aria-label={m["recipe.list.tagsGroupLabel"]()}>
+                                            {#if filteredTagOptions.length === 0}
+                                                <p class="px-2 py-3 text-center text-xs text-muted-foreground">{m["recipe.list.tagsEmpty"]()}</p>
+                                            {:else}
+                                                {#each filteredTagOptions as tag (tag.name)}
+                                                    {@const isSelected = !!selectedTag && tagKey(selectedTag) === tagKey(tag.name)}
+                                                    <button
+                                                        type="button"
+                                                        role="option"
+                                                        aria-selected={isSelected}
+                                                        class="flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 md:min-h-8 {isSelected ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-accent/60'}"
+                                                        onclick={() => {
+                                                            selectedTag = isSelected ? "" : tag.name;
+                                                        }}
+                                                    >
+                                                        <span class="min-w-0 truncate">{tag.name}</span>
+                                                        <span class="flex shrink-0 items-center gap-1.5">
+                                                            {#if isSelected}
+                                                                <Check class="size-3.5 text-primary" aria-hidden="true"/>
+                                                            {/if}
+                                                            {#if tag.count > 0}
+                                                                <span class="rounded-full px-1.5 py-0.5 text-[11px] tabular-nums {isSelected ? 'bg-foreground/10 text-accent-foreground' : 'bg-muted/80 text-muted-foreground'}">{tag.count}</span>
+                                                            {/if}
+                                                        </span>
+                                                    </button>
+                                                {/each}
+                                            {/if}
+                                        </div>
                                     </div>
                                 {/if}
                             </div>

@@ -282,3 +282,8 @@
 @utility section-title {
     @apply text-lg font-semibold tracking-tight sm:text-xl;
 }
+
+@utility scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+}

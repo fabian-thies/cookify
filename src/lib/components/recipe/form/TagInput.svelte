@@ -271,7 +271,7 @@
                 id="tag-suggestions-listbox"
                 role="listbox"
                 onmousedown={(e) => e.preventDefault()}
-                class="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+                class="scrollbar-thin absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-md"
             >
                 {#each filteredSuggestions as suggestion, idx (suggestion.name)}
                     <li id={`tag-option-${idx}`} role="option" aria-selected={highlightedIndex === idx}>
@@ -320,7 +320,7 @@
                                 type="button"
                                 aria-pressed={active}
                                 disabled={!active && tags.length >= MAX_RECIPE_TAGS}
-                                class="inline-flex min-h-8 items-center rounded-full border px-2.5 text-xs font-medium transition-colors {active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground hover:bg-accent'}"
+                                class="inline-flex min-h-8 items-center rounded-full border px-2.5 text-xs font-medium transition-colors {active ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground hover:bg-accent dark:bg-input/20 dark:hover:bg-input/40'}"
                                 onclick={() => toggleTagValue(label)}
                             >
                                 {label}
