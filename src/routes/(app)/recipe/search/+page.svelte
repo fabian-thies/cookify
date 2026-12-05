@@ -28,13 +28,20 @@
     const userId = $derived(data.user.id);
 
     onMount(() => {
-        getAvailableTags().run()
-            .then((rows) => {
-                availableTags = rows;
-            })
-            .catch(() => {
-                // RecipeList falls back to deriving tags from loaded recipes.
-            });
+        let active = true;
+        queueMicrotask(() => {
+            if (!active) return;
+            getAvailableTags().run()
+                .then((rows) => {
+                    if (active) availableTags = rows;
+                })
+                .catch(() => {
+                    // RecipeList falls back to deriving tags from loaded recipes.
+                });
+        });
+        return () => {
+            active = false;
+        };
     });
 
     let activeQuery: RecipeListQuery = {

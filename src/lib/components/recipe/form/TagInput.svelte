@@ -64,13 +64,20 @@
     let highlightedIndex = $state(-1);
 
     onMount(() => {
-        getAvailableTags().run()
-            .then((rows) => {
-                availableDbTags = rows;
-            })
-            .catch(() => {
-                // Fall back to curated standard tags when offline or unavailable.
-            });
+        let active = true;
+        queueMicrotask(() => {
+            if (!active) return;
+            getAvailableTags().run()
+                .then((rows) => {
+                    if (active) availableDbTags = rows;
+                })
+                .catch(() => {
+                    // Fall back to curated standard tags when offline or unavailable.
+                });
+        });
+        return () => {
+            active = false;
+        };
     });
 
     $effect(() => {

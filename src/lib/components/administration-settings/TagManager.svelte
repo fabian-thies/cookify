@@ -49,7 +49,13 @@
     }
 
     onMount(() => {
-        loadTags();
+        let active = true;
+        queueMicrotask(() => {
+            if (active) loadTags();
+        });
+        return () => {
+            active = false;
+        };
     });
 
     const variantCount = $derived(tags.filter((t) => t.variants.length > 1).length);
