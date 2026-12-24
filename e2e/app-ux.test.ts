@@ -102,6 +102,30 @@ test('Back returns to the selected recipe in a filtered list', async ({page}) =>
     await expect(card).toBeInViewport({ratio: 0.99});
 });
 
+test('install offers stay out of forms and respect dismissal after navigation', async ({page}) => {
+    await page.goto('/settings');
+    await expect(page.getByRole('button', {name: /^Profile · /})).toBeEnabled();
+    await page.evaluate(() => localStorage.removeItem('cookify-install-dismissed-at'));
+    const offer = () => page.evaluate(() => {
+        const event = Object.assign(new Event('beforeinstallprompt', {cancelable: true}), {
+            prompt: async () => {},
+            userChoice: Promise.resolve({outcome: 'dismissed'})
+        });
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    });
+    const install = page.getByRole('region', {name: 'Install Cookify'});
+    expect(await offer()).toBe(true);
+    await expect(install).toHaveCount(0);
+    await page.getByRole('link', {name: 'cookify', exact: true}).tap();
+    await expect(install).toBeInViewport({ratio: 0.99});
+    await expectPageFits(page);
+    await install.getByRole('button', {name: 'Close', exact: true}).tap();
+    await expect(install).toHaveCount(0);
+    expect(await offer()).toBe(true);
+    await expect(install).toHaveCount(0);
+});
+
 test('typing and clearing a search updates results and the address across Back', async ({page}) => {
     await page.goto('/recipe/search');
     const field = page.getByRole('searchbox');

@@ -647,12 +647,15 @@ export async function getRecentRecipes() {
     return getRecipes(0, undefined, "recent");
 }
 
+// Limit the home carousels before fetching tags and rendering cards.
+const FEED_SIZE = 12;
+
 export async function getPopularRecipes() {
-    return getRecipes(0, undefined, "popular");
+    return getRecipes(0, FEED_SIZE, "popular");
 }
 
 export async function getDiscoverRecipes() {
-    return getRecipes(0, undefined, "random");
+    return getRecipes(0, FEED_SIZE, "random");
 }
 
 type TasteProfile = {
@@ -753,7 +756,7 @@ async function getTasteProfile(userId: string): Promise<TasteProfile> {
     };
 }
 
-export async function getForYouRecipes(userId: string, limit = 12) {
+export async function getForYouRecipes(userId: string, limit = FEED_SIZE) {
     const db = getDb();
     const profile = await getTasteProfile(userId);
 

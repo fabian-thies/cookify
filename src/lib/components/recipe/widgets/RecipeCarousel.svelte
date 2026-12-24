@@ -1,57 +1,81 @@
 <script lang="ts">
-    import RecipeCard from "$lib/components/recipe/widgets/RecipeCard.svelte";
-    import RecipeCardSkeleton from "$lib/components/recipe/widgets/RecipeCardSkeleton.svelte";
+    import {ChevronRight, Shuffle} from "lucide-svelte";
+    import {Button} from "$lib/components/ui/button";
+    import {Spinner} from "$lib/components/ui/spinner";
+    import RecipeCard from "./RecipeCard.svelte";
+    import RecipeCardSkeleton from "./RecipeCardSkeleton.svelte";
     import * as Carousel from "$lib/components/ui/carousel";
     import type {Recipe} from "$lib/server/db/recipe";
     import {m} from "$lib/paraglide/messages";
-    import {UtensilsCrossed} from "lucide-svelte";
+    import {cn} from "$lib/utils";
 
-    type Props = {
+    const {class: className, title, recipes, href, onShuffle, shuffling = false, loading = false}: {
         title: string;
         class?: string;
         recipes: Recipe[];
         loading?: boolean;
-    }
+        href?: string;
+        onShuffle?: () => void;
+        shuffling?: boolean;
+    } = $props();
 
-    const {class: className, title, recipes, loading = false}: Props = $props();
+    const id = $props.id();
 </script>
 
-<div class={className ? `w-full ${className}` : "w-full"}>
-    <div class="mb-4 sm:mb-5">
-        <h2 class="section-title">{title}</h2>
+<Carousel.Root
+    class={cn("min-w-0 w-full", className)}
+    aria-labelledby={id}
+    aria-roledescription={m["carousel.region"]()}
+    opts={{align: "start", loop: recipes.length > 4, breakpoints: {"(prefers-reduced-motion: reduce)": {duration: 0}}}}
+>
+    <div class="mb-3 flex min-h-11 items-center justify-between gap-2 sm:mb-4">
+        <h2 {id} class="min-w-0 section-title">
+            {#if href}
+                <a {href} class="inline-flex min-h-11 items-center gap-1 rounded-lg hover:text-primary">
+                    {title}
+                    <ChevronRight class="size-5 shrink-0 text-primary" aria-hidden="true"/>
+                </a>
+            {:else}
+                {title}
+            {/if}
+        </h2>
+        {#if !loading && recipes.length > 1}
+            <div class="flex shrink-0 gap-2">
+                {#if onShuffle}
+                    <Button class="size-11 rounded-full" size="icon" variant="outline"
+                            title={m["carousel.shuffle"]()} aria-label={m["carousel.shuffle"]()}
+                            aria-busy={shuffling} aria-disabled={shuffling} onclick={onShuffle}>
+                        {#if shuffling}<Spinner aria-hidden="true"/>{:else}<Shuffle aria-hidden="true"/>{/if}
+                    </Button>
+                {/if}
+                <div class="flex gap-2 [&:not(:has([aria-disabled=false]))]:hidden">
+                    <Carousel.Previous class="static size-11 translate-y-0 rounded-full"/>
+                    <Carousel.Next class="static size-11 translate-y-0 rounded-full"/>
+                </div>
+            </div>
+        {/if}
     </div>
 
     {#if loading}
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {#each Array(4) as _}
-                <RecipeCardSkeleton/>
+        <div class="grid grid-cols-1 gap-4 min-[32rem]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="status">
+            <span class="sr-only">{m.loading()}</span>
+            {#each Array(4) as _, i}
+                <div class={["", "hidden min-[32rem]:block", "hidden lg:block", "hidden xl:block"][i]}><RecipeCardSkeleton/></div>
             {/each}
         </div>
-    {:else if (recipes && recipes.length > 0)}
-        <Carousel.Root class="w-full" opts={{ align: "start", loop: recipes.length > 4 }}>
-            <Carousel.Content class="items-start">
-                {#each recipes as recipe}
-                    <Carousel.Item class="basis-full sm:basis-1/2 lg:basis-1/3 xl:basis-1/4">
-                        <RecipeCard
-                            id={recipe.id}
-                            title={recipe.title}
-                            description={recipe.description}
-                            image={recipe.image}
-                            servings={recipe.servings}
-                            cookingTime={recipe.cookingTime}
-                            difficulty={recipe.difficulty}
-                            tags={recipe.tags ?? []}
-                        />
-                    </Carousel.Item>
-                {/each}
-            </Carousel.Content>
-            <Carousel.Previous class="hidden size-9 border border-border/70 bg-background/80 backdrop-blur transition hover:bg-background md:inline-flex"/>
-            <Carousel.Next class="hidden size-9 border border-border/70 bg-background/80 backdrop-blur transition hover:bg-background md:inline-flex"/>
-        </Carousel.Root>
+    {:else if recipes.length}
+        <Carousel.Content>
+            {#each recipes as recipe, index (recipe.id)}
+                <Carousel.Item
+                    class="basis-[88%] only:basis-full min-[32rem]:basis-1/2 lg:basis-1/3 xl:basis-1/4"
+                    aria-label={m["carousel.position"]({position: index + 1, count: recipes.length})}
+                    aria-roledescription={m["carousel.slide"]()}
+                >
+                    <RecipeCard {...recipe}/>
+                </Carousel.Item>
+            {/each}
+        </Carousel.Content>
     {:else}
-        <div class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/70 py-12 text-center">
-            <UtensilsCrossed class="size-6 text-muted-foreground"/>
-            <p class="text-sm text-muted-foreground">{m["recipe.list.noRecipes"]()}</p>
-        </div>
+        <p class="py-8 text-center text-sm text-muted-foreground">{m["recipe.list.noRecipes"]()}</p>
     {/if}
-</div>
+</Carousel.Root>

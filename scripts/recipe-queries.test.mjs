@@ -83,6 +83,12 @@ for (const query of [
     assert.deepEqual(queries.at(-1).params.slice(-2), [25, 24]);
 }
 
+for (const preview of [recipes.getPopularRecipes, recipes.getDiscoverRecipes]) {
+    await preview();
+    assert.match(queries.at(-1).sql, /order by[\s\S]*limit /);
+    assert.deepEqual(queries.at(-1).params, ['public', 12]);
+}
+
 await recipes.getFavoriteRecipes('owner');
 assert.deepEqual(queries.at(-1).params, ['owner', true, 'public', 'owner']);
 assert.match(queries.at(-1).sql, /"favorite"\."user_id" = \$1/);

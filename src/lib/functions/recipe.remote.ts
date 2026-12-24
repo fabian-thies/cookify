@@ -284,10 +284,15 @@ export const recordRecipeCooked = command(v.object({
 });
 
 export const getFavoriteRecipes = query(v.optional(v.object({
-    orderBy: v.optional(recipeOrderBySchema)
+    orderBy: v.optional(recipeOrderBySchema),
+    preview: v.optional(v.boolean())
 })), async (params) => {
     const user = requireAuth();
-    return await getFavoriteRecipesFromDb(user.id, params?.orderBy);
+    const recipes = await getFavoriteRecipesFromDb(user.id, params?.orderBy);
+    if (!params?.preview) return recipes;
+    // Match the language-specific ordering of the cookbook preview.
+    const {compare} = new Intl.Collator(user.language);
+    return recipes.sort((a, b) => compare(a.title, b.title) || a.id - b.id).slice(0, 4);
 });
 
 export const getDifficulties = query(async () => {

@@ -309,7 +309,7 @@
       "noMealsToday": "Für heute ist nichts geplant.",
       "noFavorites": "Du hast noch keine Favoriten.",
       "allFavorites": "Alle Favoriten",
-      "allOwnRecipes": "Alle eigenen Rezepte",
+      "allOwnRecipes": "Meine Rezepte",
       "discover": "Entdecken",
       "forYou": "Für dich"
     },
@@ -670,7 +670,13 @@
   "nav.shortMealPlan": "Plan",
   "select.required": "Bitte wähle eine Option aus.",
   "select.placeholder": "Auswählen",
+  "carousel.region": "Karussell",
+  "carousel.slide": "Rezept",
+  "carousel.next": "Nächstes Rezept",
+  "carousel.previous": "Vorheriges Rezept",
+  "carousel.position": "{position} von {count}",
   "error.unauthorized": "Du hast keinen Zugriff auf diese Seite.",
+  "pwa.installFailed": "Installation fehlgeschlagen. Versuche es über das Browsermenü.",
   "recipe.list.allLevels": "Alle Stufen",
   "recipe.list.mine": "Nur meine Rezepte",
   "recipe.list.byRelevance": "Relevanz",
@@ -695,5 +701,6 @@
   "form.passwordMismatch": "Die Passwörter stimmen nicht überein.",
   "account.logoutConfirm": "Möchtest du dich von Cookify abmelden?",
   "account.offlineWarning": "Auf diesem Gerät gespeicherte Offline-Rezepte werden entfernt.",
-  "recipe.list.mostViewed": "Meistgesehen"
+  "recipe.list.mostViewed": "Meistgesehen",
+  "carousel.shuffle": "Neue Vorschläge"
 }

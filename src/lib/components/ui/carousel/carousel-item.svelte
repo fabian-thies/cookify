@@ -15,7 +15,6 @@
 
 <div
         {...restProps}
-        aria-roledescription="slide"
         bind:this={ref}
         class={cn(
 		"min-w-0 shrink-0 grow-0 basis-full",

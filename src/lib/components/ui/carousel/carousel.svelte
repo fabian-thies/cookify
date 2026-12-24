@@ -23,12 +23,12 @@
         api: undefined,
         scrollPrev,
         scrollNext,
-        orientation,
+        get orientation() { return orientation; },
         canScrollNext: false,
         canScrollPrev: false,
         handleKeyDown,
-        options: opts,
-        plugins,
+        get options() { return opts; },
+        get plugins() { return plugins; },
         onInit,
         scrollSnaps: [],
         selectedIndex: 0,
@@ -71,20 +71,19 @@
         setApi(carouselState.api);
 
         carouselState.scrollSnaps = carouselState.api.scrollSnapList();
-        carouselState.api.on("select", onSelect);
+        carouselState.api.on("select", onSelect).on("reInit", onSelect);
         onSelect();
     }
 
     $effect(() => {
         return () => {
-            carouselState.api?.off("select", onSelect);
+            carouselState.api?.off("select", onSelect).off("reInit", onSelect);
         };
     });
 </script>
 
 <div
         {...restProps}
-        aria-roledescription="carousel"
         bind:this={ref}
         class={cn("relative", className)}
         data-slot="carousel"

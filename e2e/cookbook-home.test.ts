@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-test.use({storageState: process.env.PLAYWRIGHT_STORAGE_STATE, viewport: {width: 390, height: 844}});
+test.use({serviceWorkers: 'block', storageState: process.env.PLAYWRIGHT_STORAGE_STATE, viewport: {width: 390, height: 844}});
 test.skip(!process.env.PLAYWRIGHT_STORAGE_STATE || !process.env.PLAYWRIGHT_TEST_RECIPE_ID,
     'Requires an authenticated user with an owned recipe');
 
