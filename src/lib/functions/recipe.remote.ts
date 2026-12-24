@@ -162,6 +162,17 @@ export const toggleRecipeInCollection = command(v.object({
     return toggleRecipeInCollectionInDb(userId, recipeId, collectionId);
 });
 
+// The collection picker sends the desired state so a retry never undoes a successful save.
+export const setCollectionRecipe = command(v.object({
+    collectionId: positiveInt,
+    recipeId: positiveInt,
+    included: v.boolean()
+}), async ({collectionId, recipeId, included}) => {
+    const user = requireAuth();
+    await assertRecipeVisible(recipeId);
+    return toggleRecipeInCollectionInDb(user.id, recipeId, collectionId, included);
+});
+
 export const createCollection = command(v.object({
     title: v.pipe(
         v.string(),

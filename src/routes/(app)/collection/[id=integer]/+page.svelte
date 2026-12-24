@@ -1,178 +1,188 @@
 <script lang="ts">
+    import {createListPosition} from "$lib/list-position";
+    import {SvelteSet} from "svelte/reactivity";
+    import {page} from "$app/state";
+    import {goto} from "$app/navigation";
+    import {ChevronLeft, ListChecks, Plus, Trash2} from "lucide-svelte";
+    import {toast} from "svelte-sonner";
+    import CollectionTitleDialog from "$lib/components/collection/CollectionTitleDialog.svelte";
     import ErrorState from "$lib/components/ErrorState.svelte";
     import RecipeList from "$lib/components/recipe/widgets/RecipeList.svelte";
-    import {
-        deleteCollection,
-        deleteRecipe,
-        getCollectionsForRecipe, setCollectionTitle,
-        toggleRecipeInCollection,
-        getCollectionRecipes
-    } from "$lib/functions/recipe.remote";
-    import {Edit, PencilIcon, Trash2} from "lucide-svelte";
-    import {Spinner} from "$lib/components/ui/spinner/index";
-    import {Button, buttonVariants} from "$lib/components/ui/button/index";
-    import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
-    import * as Dialog from "$lib/components/ui/dialog/index.js";
+    import RecipePicker from "$lib/components/recipe/widgets/RecipePicker.svelte";
+    import {Button, buttonVariants} from "$lib/components/ui/button";
+    import * as Dialog from "$lib/components/ui/dialog";
+    import {Spinner} from "$lib/components/ui/spinner";
+    import {deleteCollection, getCollectionRecipes, setCollectionRecipe, setCollectionTitle} from "$lib/functions/recipe.remote";
     import {m} from "$lib/paraglide/messages";
-    import {goto, invalidateAll} from "$app/navigation";
-    import {toast} from "svelte-sonner";
-    import {Label} from "$lib/components/ui/label";
-    import {Input} from "$lib/components/ui/input";
-    import {page} from "$app/stores";
     import type {Recipe} from "$lib/server/db/recipe";
+    import type {PageProps} from "./$types";
 
-    const {data} = $props();
+    const position = createListPosition();
+    export const snapshot = position.snapshot;
 
-    type CollectionData = {
-        id: number;
-        collectionTitle: string;
-        userId: string;
-        recipes: Recipe[];
-    };
-
-    let collection: CollectionData | null = $state(null);
-    let collectionOwner = $state(false);
-    let loading = $state(true);
+    const {data}: PageProps = $props();
+    const collectionId = $derived(Number(page.params.id));
+    let collection = $state<Awaited<ReturnType<typeof getCollectionRecipes>>>();
     let failed = $state(false);
-    const userId = data.user.id;
+    let pickerOpen = $state(false);
+    let deleteOpen = $state(false);
+    let deleting = $state(false);
+    let deleteFailed = $state(false);
+    let saveError = $state("");
+    let pickerTitle = $state<HTMLElement | null>(null);
+    const pending = new SvelteSet<number>();
 
-    let showDeleteDialog = $state(false);
-    let showEditDialog = $state(false);
-
-    let newTitle = $state("");
-    let isSaving = $state(false);
-
-    function loadCollection() {
-        loading = true;
+    async function load(id: number) {
         failed = false;
-        const collectionId = Number($page.params.id);
-        getCollectionRecipes({collectionId}).run().then((result) => {
-            collection = {...result, id: collectionId};
-            collectionOwner = data.user!.id === result.userId;
-            newTitle = result.collectionTitle;
-            loading = false;
-        }).catch((error) => {
-            console.error('Failed to load collection:', error);
-            failed = true;
-            loading = false;
-        });
-    }
-
-    $effect(() => { $page.params.id; queueMicrotask(loadCollection); });
-
-    async function deleteCollectionOnClick() {
+        collection = undefined;
         try {
-            await deleteCollection({collectionId: collection!.id});
-
-            await goto("/collection");
-        } catch (e) {
-            toast.error(m["actions.error"]());
+            const result = await getCollectionRecipes({collectionId: id}).run();
+            if (id === collectionId) {
+                collection = result;
+                void position.resume();
+            }
+        } catch {
+            if (id === collectionId) failed = true;
         }
     }
 
-    async function setCollectionTitleOnClick() {
-        if (isSaving || !newTitle.trim()) return;
+    $effect(() => {
+        const id = collectionId;
+        deleteOpen = false;
+        pickerOpen = false;
+        queueMicrotask(() => load(id));
+    });
+
+    async function rename(title: string) {
+        const current = collection;
+        const result = await setCollectionTitle({collectionId, title});
+        if (!current || current !== collection) return;
+        current.collectionTitle = result.title;
+        toast.success(m["collection.renamed"]());
+    }
+
+    async function remove() {
+        if (deleting) return;
+        deleting = true;
+        deleteFailed = false;
         try {
-            isSaving = true;
-
-            await setCollectionTitle({
-                title: newTitle.trim(),
-                collectionId: collection!.id
-            });
-
-            // Reload collection data
-            const collectionId = Number($page.params.id);
-            const result = await getCollectionRecipes({collectionId}).run();
-            collection = {...result, id: collectionId};
-            newTitle = result.collectionTitle;
-
-            showEditDialog = false;
-
-            toast.success(m["settings.profile.saved"]());
-        } catch (e) {
-            toast.error(m["actions.error"]());
+            const id = collectionId;
+            await deleteCollection({collectionId: id});
+            if (id !== collectionId) return;
+            deleteOpen = false;
+            toast.success(m["collection.deleted"]());
+            await goto("/collection", {replaceState: true});
+        } catch {
+            deleteFailed = true;
         } finally {
-            isSaving = false;
+            deleting = false;
+        }
+    }
+
+    async function toggle(recipe: Recipe) {
+        const current = collection;
+        if (!current || pending.has(recipe.id)) return;
+        pending.add(recipe.id);
+        saveError = "";
+        const included = !current.recipes.some(item => item.id === recipe.id);
+        try {
+            const result = await setCollectionRecipe({collectionId, recipeId: recipe.id, included});
+            if (current !== collection) return;
+            current.recipes = result.isInCollection
+                ? [recipe, ...current.recipes]
+                : current.recipes.filter(item => item.id !== recipe.id);
+        } catch {
+            if (current === collection) saveError = m["collection.saveFailed"]({title: recipe.title});
+        } finally {
+            pending.delete(recipe.id);
         }
     }
 </script>
 
-{#if failed}
-    <ErrorState message={m["actions.loadCollectionError"]()} onRetry={loadCollection}/>
-{:else if loading}
-    <p role="status" class="py-12 text-center text-muted-foreground">{m.loading()}</p>
-{:else if collection}
-    <RecipeList {userId} recipes={collection.recipes} title={collection.collectionTitle} showFilters={false}>
-    {#snippet actions()}
-        <DropdownMenu.Root>
-            <DropdownMenu.Trigger aria-label={m["actions.edit"]()} class={buttonVariants({variant: "outline", size: "icon"})}>
-                <PencilIcon class="size-4"/>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Content>
-                <DropdownMenu.Group>
-                    {#if collectionOwner}
-                        <DropdownMenu.Item onclick={() => showEditDialog = true}>
-                            <Edit size={16} class="sm:w-[18px] sm:h-[18px]"/>
-                            <span class="inline">{m["actions.edit"]()}</span>
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item class="flex items-center gap-3" onclick={() => showDeleteDialog = true}>
-                            <Trash2 size={16} class="sm:w-[18px] sm:h-[18px]"/>
-                            <span class="inline">{m["actions.delete"]()}</span>
-                        </DropdownMenu.Item>
-                    {/if}
-                </DropdownMenu.Group>
-            </DropdownMenu.Content>
-        </DropdownMenu.Root>
-    {/snippet}
-    </RecipeList>
-{/if}
+<svelte:head>
+    <title>{collection?.collectionTitle ?? m["nav.collection"]()} · Cookify</title>
+</svelte:head>
 
-{#if showEditDialog}
-    <Dialog.Root bind:open={showEditDialog}>
-        <Dialog.Content>
-            <Dialog.Header>
-                <Dialog.Title>
-                    <h2>
-                        {m["collection.editDialog.title"]()}
-                    </h2>
-                </Dialog.Title>
-            </Dialog.Header>
-            <div class="grid gap-2 py-4">
-                <Label for="title">{m["collection.editDialog.titleLabel"]()}</Label>
-                <Input id="title" name="title" bind:value={newTitle} required/>
-            </div>
-            <Dialog.Footer>
-                <Dialog.Close class={buttonVariants({ variant: "outline" })}>
-                    {m["actions.cancel"]()}
-                </Dialog.Close>
-                <Button disabled={isSaving || !newTitle.trim()} type="button" onclick={async () => {await setCollectionTitleOnClick()}}>
-                    {#if isSaving}
-                        <Spinner class="mr-2"/>
-                    {:else}
-                        {m["actions.save"]()}
-                    {/if}
-                </Button>
-            </Dialog.Footer>
-        </Dialog.Content>
-    </Dialog.Root>
-{/if}
+<div class="flex flex-col gap-3">
+    <a class="-ml-2 flex min-h-11 w-fit items-center gap-1 rounded-lg px-2 text-sm text-muted-foreground hover:bg-accent hover:text-foreground" href="/collection">
+        <ChevronLeft class="size-4" aria-hidden="true"/>
+        {m["nav.collection"]()}
+    </a>
 
-{#if showDeleteDialog}
-    <Dialog.Root bind:open={showDeleteDialog}>
-        <Dialog.Content>
-            <Dialog.Header>
-                <Dialog.Title>{m["collection.deleteDialog.title"]()}</Dialog.Title>
-                <Dialog.Description>
-                    {m["collection.deleteDialog.description"]()}
-                </Dialog.Description>
-            </Dialog.Header>
-            <Dialog.Footer>
-                <Dialog.Close class={buttonVariants({ variant: "outline" })}>
-                    {m["actions.cancel"]()}
-                </Dialog.Close>
-                <Button variant="destructive" type="button"
-                        onclick={async () => {await deleteCollectionOnClick()}}>{m["collection.deleteDialog.confirm"]()}</Button>
-            </Dialog.Footer>
-        </Dialog.Content>
-    </Dialog.Root>
-{/if}
+    {#if failed}
+        <h1 class="page-title">{m["nav.collection"]()}</h1>
+        <ErrorState message={m["actions.loadCollectionError"]()} onRetry={() => load(collectionId)}/>
+    {:else if !collection}
+        <p role="status" class="py-12 text-center text-muted-foreground">{m.loading()}</p>
+    {:else}
+        <RecipeList userId={data.user.id} recipes={collection.recipes} title={collection.collectionTitle}
+                    showFilters={false} emptyMessage={m["collection.empty"]()} emptyHint={m["collection.emptyHint"]()} emptyHref="">
+            {#snippet actions()}
+                {#if collection && collection.userId === data.user.id}
+                    {@const count = collection.recipes.length}
+                    <div class="flex max-w-full items-center gap-2">
+                        <Dialog.Root open={pickerOpen} onOpenChange={open => {
+                            if (pending.size) return;
+                            pickerOpen = open;
+                            saveError = "";
+                        }}>
+                            <Dialog.Trigger class={buttonVariants({class: "min-h-11 max-[375px]:px-2 max-[375px]:text-xs"})}>
+                                {#if count}<ListChecks aria-hidden="true"/>{:else}<Plus aria-hidden="true"/>{/if}
+                                {count ? m["collection.manage"]() : m["collection.add"]()}
+                            </Dialog.Trigger>
+                            <Dialog.Content class="grid-rows-[auto_minmax(8rem,1fr)_auto] gap-3 sm:max-w-xl"
+                                            showCloseButton={!pending.size}
+                                            onOpenAutoFocus={event => {
+                                                if (window.matchMedia("(pointer: coarse)").matches) {
+                                                    event.preventDefault();
+                                                    pickerTitle?.focus();
+                                                }
+                                            }}>
+                                <Dialog.Header>
+                                    <Dialog.Title tabindex={-1} bind:ref={pickerTitle} class="outline-none">{m["collection.manage"]()}</Dialog.Title>
+                                    <Dialog.Description>{m["collection.manageHint"]()}</Dialog.Description>
+                                </Dialog.Header>
+                                <div class="-mx-1.5 min-h-0 overflow-y-auto p-1.5">
+                                    <RecipePicker userId={data.user.id} selection={collection.recipes} {pending} onSelect={toggle}/>
+                                </div>
+                                <div class="space-y-2 border-t pt-3">
+                                    {#if saveError}<p role="alert" class="text-sm text-destructive">{saveError}</p>{/if}
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span role="status" class="text-sm text-muted-foreground">{m["collection.amount"]({count})}</span>
+                                        <Dialog.Close disabled={!!pending.size} class={buttonVariants({class: "min-h-11"})}>
+                                            {m["collection.done"]()}
+                                        </Dialog.Close>
+                                    </div>
+                                </div>
+                            </Dialog.Content>
+                        </Dialog.Root>
+                        <CollectionTitleDialog title={collection.collectionTitle} onSave={rename}/>
+                        <Dialog.Root open={deleteOpen} onOpenChange={open => {
+                            if (!deleting) deleteOpen = open;
+                            deleteFailed = false;
+                        }}>
+                            <Dialog.Trigger aria-label={m["collection.deleteDialog.title"]()} title={m["collection.deleteDialog.title"]()}
+                                class={buttonVariants({variant: "outline", size: "icon", class: "size-11 text-destructive hover:bg-destructive/10 hover:text-destructive"})}>
+                                <Trash2 aria-hidden="true"/>
+                            </Dialog.Trigger>
+                            <Dialog.Content showCloseButton={!deleting}>
+                                <Dialog.Header>
+                                    <Dialog.Title>{m["collection.deleteDialog.title"]()}</Dialog.Title>
+                                    <Dialog.Description>{m["collection.confirmDelete"]({title: collection.collectionTitle})}</Dialog.Description>
+                                </Dialog.Header>
+                                {#if deleteFailed}<p role="alert" class="text-sm text-destructive">{m["actions.error"]()}</p>{/if}
+                                <Dialog.Footer>
+                                    <Dialog.Close disabled={deleting} class={buttonVariants({variant: "outline"})}>{m["actions.cancel"]()}</Dialog.Close>
+                                    <Button disabled={deleting} variant="destructive" onclick={remove} aria-busy={deleting}>
+                                        {#if deleting}<Spinner aria-hidden="true"/>{/if}
+                                        {m["collection.deleteDialog.confirm"]()}
+                                    </Button>
+                                </Dialog.Footer>
+                            </Dialog.Content>
+                        </Dialog.Root>
+                    </div>
+                {/if}
+            {/snippet}
+        </RecipeList>
+    {/if}
+</div>

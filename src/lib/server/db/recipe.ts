@@ -1183,7 +1183,7 @@ export async function setCollectionTitle(collectionId: number, title: string) {
     return updated;
 }
 
-export async function toggleRecipeInCollection(userId: string, recipeId: number, collectionId: number) {
+export async function toggleRecipeInCollection(userId: string, recipeId: number, collectionId: number, included?: boolean) {
     const db = getDb();
 
     if (!userId) {
@@ -1227,6 +1227,8 @@ export async function toggleRecipeInCollection(userId: string, recipeId: number,
             eq(collectionToRecipe.recipeId, recipeId),
             eq(collectionToRecipe.collectionId, collectionId)
         ));
+
+    if (included === !!existing) return {isInCollection: included};
 
     if (existing) {
         await db

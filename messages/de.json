@@ -336,7 +336,7 @@
     "showPreview": "Vorschau anzeigen",
     "error": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
     "loadRecipeError": "Rezept konnte nicht geladen werden",
-    "loadCollectionError": "Collection konnte nicht geladen werden",
+    "loadCollectionError": "Die Kollektion konnte nicht geladen werden.",
     "noShareLink": "Kein Freigabelink verfügbar",
     "shareDisabled": "Freigabe deaktiviert",
     "linkShared": "Link geteilt",
@@ -428,7 +428,7 @@
     },
     "deleteDialog": {
       "title": "Kollektion löschen",
-      "description": "Sicher, dass Sie diese Kollektion löschen möchten?",
+      "description": "Möchtest du diese Kollektion löschen? Die Rezepte bleiben erhalten.",
       "confirm": "Kollektion löschen"
     }
   },
@@ -538,6 +538,7 @@
       "load": "Wochenplan konnte nicht geladen werden",
       "add": "Rezept konnte nicht hinzugefügt werden",
       "remove": "Rezept konnte nicht entfernt werden",
+      "recipes": "Die Rezepte konnten nicht geladen werden.",
       "checkItem": "Häkchen konnte nicht gespeichert werden"
     },
     "day": {
@@ -689,6 +690,19 @@
   "recipe.list.emptyProfile": "Dieses Profil hat noch keine öffentlichen Rezepte.",
   "recipe.list.browse": "Rezepte entdecken",
   "recipe.list.reset": "Zurücksetzen",
+  "collection.amount": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} Rezept", "plural=*": "{count} Rezepte"}}],
+  "collection.description": "Stelle deine Lieblingsrezepte nach Anlass, Saison oder Geschmack zusammen.",
+  "collection.rename": "Umbenennen",
+  "collection.renamed": "Kollektion umbenannt",
+  "collection.deleted": "Kollektion gelöscht",
+  "collection.add": "Rezepte hinzufügen",
+  "collection.manage": "Rezepte auswählen",
+  "collection.empty": "Diese Kollektion ist noch leer.",
+  "collection.emptyHint": "Wähle Rezepte aus oder füge sie direkt auf der Rezeptseite hinzu.",
+  "collection.manageHint": "Wähle Rezepte aus oder ab. Änderungen werden sofort gespeichert.",
+  "collection.confirmDelete": "Kollektion „{title}“ löschen? Die Rezepte bleiben erhalten.",
+  "collection.done": "Fertig",
+  "collection.saveFailed": "„{title}“ konnte nicht aktualisiert werden. Versuche es erneut.",
   "login.registrationClosed": "Die Registrierung ist derzeit geschlossen.",
   "login.registrationFailed": "Die Registrierungseinstellungen konnten nicht geladen werden.",
   "login.usernameHint": "3–31 Zeichen. Erlaubt sind A–Z, a–z, Zahlen, Bindestrich und Unterstrich.",
@@ -702,5 +716,8 @@
   "account.logoutConfirm": "Möchtest du dich von Cookify abmelden?",
   "account.offlineWarning": "Auf diesem Gerät gespeicherte Offline-Rezepte werden entfernt.",
   "recipe.list.mostViewed": "Meistgesehen",
-  "carousel.shuffle": "Neue Vorschläge"
+  "carousel.shuffle": "Neue Vorschläge",
+  "collection.search": "Kollektionen suchen",
+  "collection.results": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} Kollektion", "plural=*": "{count} Kollektionen"}}],
+  "collection.noResults": "Keine passende Kollektion gefunden."
 }

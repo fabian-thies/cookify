@@ -280,6 +280,20 @@ describe('collection auth, ownership, and recipe visibility', () => {
         }
     });
 
+    test('collection picker retries are idempotent and respect visibility and ownership', async () => {
+        const input = {collectionId: 1, recipeId: 21, included: true};
+        await assert.rejects(() => remote.setCollectionRecipe(input), /authenticated/);
+        currentEvent = {locals: {user: {id: 'alice', administrator: false}}, params: {id: '1'}};
+        await assert.rejects(() => remote.setCollectionRecipe({...input, recipeId: 20}));
+        await assert.rejects(() => remote.setCollectionRecipe({...input, collectionId: 2}));
+        assert.equal(state.links.size, 0);
+        for (const included of [true, true, false, false]) {
+            const result = await remote.setCollectionRecipe({...input, included});
+            assert.equal(result.isInCollection, included);
+            assert.equal(state.links.size, Number(included));
+        }
+    });
+
     test('owner can toggle public and own private recipes in their own collection', async () => {
         // Public recipe owned by another user
         currentEvent = {locals: {user: {id: 'alice', administrator: false}}, params: {recipeId: '21'}};

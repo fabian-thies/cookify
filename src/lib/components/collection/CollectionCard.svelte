@@ -1,50 +1,39 @@
 <script lang="ts">
-    import {ChevronRight, ImageIcon} from "lucide-svelte";
-
+    import {ChevronRight, FolderOpen} from "lucide-svelte";
     import {m} from "$lib/paraglide/messages";
-    import {imageVariantUrl, isUploadedImage} from "$lib/images";
+    import RecipeImage from "$lib/components/recipe/widgets/RecipeImage.svelte";
 
-    type Props = {
+    interface Props {
         collectionId: number;
         title: string;
         images: string[];
         recipeCount: number;
-    };
-
-    let {collectionId, title, images, recipeCount}: Props = $props();
-
-    const cover = $derived(images?.find(Boolean) ?? "");
-    const coverSrcset = $derived(isUploadedImage(cover)
-        ? `${imageVariantUrl(cover, "thumb")} 480w, ${imageVariantUrl(cover, "medium")} 960w`
-        : undefined);
+    }
+    const {collectionId, title, images, recipeCount}: Props = $props();
+    const photos = $derived([...new Set(images.filter(Boolean))].slice(0, 3));
 </script>
 
 <a
-        class="group flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-colors hover:border-border hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        href="/collection/{collectionId}"
+    class="group flex h-full min-w-0 overflow-hidden rounded-2xl border bg-card transition-colors hover:border-primary/60 hover:bg-accent/40 sm:flex-col"
+    data-list-item={collectionId}
+    href="/collection/{collectionId}"
 >
-    <div class="relative aspect-[16/9] w-full overflow-hidden bg-muted">
-        {#if cover}
-            <img
-                    alt=""
-                    class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 ease-out motion-safe:group-hover:scale-[1.03] motion-reduce:transition-none"
-                    decoding="async"
-                    loading="lazy"
-                    sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
-                    src={imageVariantUrl(cover, "thumb")}
-                    srcset={coverSrcset}
-            >
-        {:else}
-            <div class="absolute inset-0 flex items-center justify-center text-muted-foreground">
-                <ImageIcon class="size-7"/>
+    <div class="grid min-h-24 w-[30%] shrink-0 grid-cols-1 gap-0.5 overflow-hidden bg-muted sm:aspect-video sm:w-full
+        {photos.length > 1 ? 'sm:grid-cols-[1.65fr_1fr]' : ''} {photos.length === 3 ? 'sm:grid-rows-2' : ''}">
+        {#each photos as image, index}
+            <div class="relative min-h-0 min-w-0 overflow-hidden {index ? 'hidden sm:block' : photos.length === 3 ? 'sm:row-span-2' : ''}">
+                <RecipeImage {image} class="absolute inset-0 transition-transform duration-300 motion-safe:group-hover:scale-105"
+                    sizes="(min-width: 1280px) 390px, (min-width: 640px) 50vw, 30vw"/>
             </div>
-        {/if}
+        {:else}
+            <div class="grid place-content-center text-muted-foreground"><FolderOpen class="size-7" aria-hidden="true"/></div>
+        {/each}
     </div>
-    <div class="flex flex-1 items-center justify-between gap-4 p-4 sm:p-5">
+    <div class="flex min-w-0 flex-1 items-center justify-between gap-2 p-3 sm:gap-4 sm:p-5">
         <div class="min-w-0">
-            <h3 class="break-words text-lg font-semibold leading-snug tracking-tight">{title}</h3>
-            <p class="mt-1 text-sm text-muted-foreground">{recipeCount} {m["nav.recipes"]()}</p>
+            <h2 class="font-semibold leading-snug tracking-tight sm:text-lg">{title}</h2>
+            <p class="mt-1 text-sm text-muted-foreground">{m["collection.amount"]({count: recipeCount})}</p>
         </div>
-        <ChevronRight aria-hidden="true" class="size-5 shrink-0 text-muted-foreground transition-transform motion-safe:group-hover:translate-x-0.5"/>
+        <ChevronRight class="size-5 shrink-0 text-muted-foreground transition-transform group-hover:text-primary motion-safe:group-hover:translate-x-0.5" aria-hidden="true"/>
     </div>
 </a>

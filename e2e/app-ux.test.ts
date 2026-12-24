@@ -76,6 +76,56 @@ test('filter drafts can be cancelled, applied, reloaded and removed on a narrow 
     await expectPageFits(page);
 });
 
+test('a new collection supports retry, membership changes and safe deletion', async ({page}) => {
+    test.skip(!process.env.PLAYWRIGHT_TEST_RECIPE_ID, 'Requires at least one test recipe');
+    const name = 'Test collection ' + Date.now();
+    const dialog = page.getByRole('dialog');
+    await page.goto('/collection');
+    await page.getByRole('button', {name: 'New collection'}).click();
+    const field = dialog.getByRole('textbox');
+    await expect(field).toBeFocused();
+    await field.fill('  ');
+    await expect(dialog.getByRole('button', {name: 'Create'})).toBeDisabled();
+    await field.fill(name);
+    await field.press('Enter');
+    await expect(page.getByRole('heading', {name, exact: true})).toBeVisible();
+    const collectionUrl = page.url();
+    try {
+        await page.getByRole('button', {name: 'Add recipes'}).click();
+        const item = dialog.locator('[data-recipe]').first();
+        await page.route('**/_app/remote/**/setCollectionRecipe*', route => route.abort(), {times: 1});
+        await item.tap();
+        await expect(dialog.getByRole('alert')).toBeVisible();
+        await expect(item).toHaveAttribute('aria-pressed', 'false');
+        await item.tap();
+        await expect(item).toHaveAttribute('aria-pressed', 'true');
+        await dialog.getByRole('button', {name: 'Done'}).tap();
+        await page.reload();
+        await expect(page.locator('main h2')).toHaveCount(1);
+        await page.getByRole('button', {name: 'Select recipes'}).tap();
+        await expect(item).toHaveAttribute('aria-pressed', 'true');
+        await item.tap();
+        await expect(item).toHaveAttribute('aria-pressed', 'false');
+        await dialog.getByRole('button', {name: 'Done'}).tap();
+        await expect(page.locator('main h2')).toHaveCount(0);
+        const rename = page.getByRole('button', {name: 'Rename'});
+        await rename.tap();
+        await field.fill('Unfinished');
+        await page.keyboard.press('Escape');
+        await expect(rename).toBeFocused();
+        await expect(page.getByRole('heading', {name, exact: true})).toBeVisible();
+    } finally {
+        // Only remove the collection created by this test, including after a failed check.
+        await page.goto(collectionUrl);
+        await expect(page.getByRole('heading', {name, exact: true})).toBeVisible();
+        await page.getByRole('button', {name: 'Delete collection'}).click();
+        await expect(dialog).toContainText(name);
+        await dialog.getByRole('button', {name: 'Delete collection'}).click();
+        await expect(page).toHaveURL(/\/collection$/);
+        await expect(page.getByRole('link', {name})).toHaveCount(0);
+    }
+});
+
 test('Back returns to the selected recipe in a filtered list', async ({page}) => {
     const id = process.env.PLAYWRIGHT_TEST_RECIPE_ID;
     test.skip(!id, 'Requires an owned recipe');
@@ -145,4 +195,19 @@ test('typing and clearing a search updates results and the address across Back',
     await field.press('Escape');
     await expect(page).toHaveURL(/\/recipe\/search$/);
     await expect(field).toHaveValue('');
+});
+
+test('local searches retain edits to an existing query and reset from an empty result', async ({page}) => {
+    await page.goto('/collection?q=Test');
+    const search = page.getByRole('searchbox');
+    await expect(page.getByRole('button', {name: 'New collection'})).toBeVisible();
+    test.skip(await page.getByText('No collections yet.', {exact: true}).isVisible(), 'Requires an existing collection');
+    await expect(search).toHaveValue('Test');
+    await search.press('End');
+    await search.pressSequentially('missing0001');
+    await expect(search).toHaveValue('Testmissing0001');
+    await expect(page.getByRole('status')).toContainText('No matching collections');
+    await search.press('Escape');
+    await expect(page).toHaveURL(/\/collection$/);
+    await expect(page.locator('main a[data-list-item]').first()).toBeVisible();
 });

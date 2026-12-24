@@ -335,7 +335,7 @@
     },
     "deleteDialog": {
       "title": "Eliminar colección",
-      "description": "¿Estás seguro de que deseas eliminar esta colección?",
+      "description": "¿Quieres eliminar esta colección? Las recetas se conservarán.",
       "confirm": "Eliminar colección"
     }
   },
@@ -354,7 +354,7 @@
     "showPreview": "Mostrar vista previa",
     "error": "Se ha producido un error. Inténtalo de nuevo.",
     "loadRecipeError": "No se pudo cargar la receta",
-    "loadCollectionError": "No se pudo cargar la colección",
+    "loadCollectionError": "No se pudo cargar la colección.",
     "noShareLink": "No hay enlace para compartir disponible",
     "shareDisabled": "Compartir desactivado",
     "linkShared": "Enlace compartido",
@@ -538,6 +538,7 @@
       "load": "Error al cargar el plan semanal",
       "add": "Error al añadir la receta",
       "remove": "Error al eliminar la receta",
+      "recipes": "No se pudieron cargar las recetas.",
       "checkItem": "No se pudo guardar la marca"
     },
     "day": {
@@ -689,6 +690,19 @@
   "recipe.list.emptyProfile": "Este perfil aún no tiene recetas públicas.",
   "recipe.list.browse": "Explorar recetas",
   "recipe.list.reset": "Restablecer",
+  "collection.amount": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} receta", "plural=*": "{count} recetas"}}],
+  "collection.description": "Agrupa recetas por ocasión, temporada o gusto.",
+  "collection.rename": "Cambiar nombre",
+  "collection.renamed": "Nombre de la colección actualizado",
+  "collection.deleted": "Colección eliminada",
+  "collection.add": "Añadir recetas",
+  "collection.manage": "Elegir recetas",
+  "collection.empty": "Esta colección está vacía.",
+  "collection.emptyHint": "Elige recetas aquí o añádelas desde la página de cada receta.",
+  "collection.manageHint": "Marca o desmarca recetas. Los cambios se guardan al instante.",
+  "collection.confirmDelete": "¿Eliminar la colección «{title}»? Las recetas se conservarán.",
+  "collection.done": "Listo",
+  "collection.saveFailed": "No se ha podido actualizar «{title}». Inténtalo de nuevo.",
   "login.registrationClosed": "El registro está cerrado en este momento.",
   "login.registrationFailed": "No se pudo comprobar si el registro está disponible.",
   "login.usernameHint": "Usa entre 3 y 31 caracteres de A–Z, a–z, números, guiones y guiones bajos.",
@@ -702,5 +716,8 @@
   "account.logoutConfirm": "¿Quieres cerrar la sesión de Cookify?",
   "account.offlineWarning": "Las recetas sin conexión de esta cuenta se eliminarán de este dispositivo.",
   "recipe.list.mostViewed": "Más vistas",
-  "carousel.shuffle": "Nuevas sugerencias"
+  "carousel.shuffle": "Nuevas sugerencias",
+  "collection.search": "Buscar colecciones",
+  "collection.results": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} colección", "plural=*": "{count} colecciones"}}],
+  "collection.noResults": "No se encontraron colecciones."
 }
