@@ -1,46 +1,70 @@
 <script lang="ts">
-    import {onMount} from "svelte";
-    import {Button} from "$lib/components/ui/button/index.js";
-    import {Input} from "$lib/components/ui/input/index.js";
-    import {Label} from "$lib/components/ui/label/index.js";
-    import {Badge} from "$lib/components/ui/badge/index.js";
-    import * as Dialog from "$lib/components/ui/dialog/index.js";
+    import {onMount, tick} from "svelte";
+    import {Loader2, Pencil, Tags, Trash2} from "lucide-svelte";
+    import {toast} from "svelte-sonner";
+    import ErrorState from "$lib/components/ErrorState.svelte";
+    import SearchField from "$lib/components/SearchField.svelte";
+    import {Button} from "$lib/components/ui/button";
+    import * as Dialog from "$lib/components/ui/dialog";
+    import {Input} from "$lib/components/ui/input";
+    import {Label} from "$lib/components/ui/label";
+    import {deleteTag, getAdminTags, renameTag} from "$lib/functions/tag.remote";
     import {m} from "$lib/paraglide/messages";
     import {getLocale} from "$lib/paraglide/runtime";
-    import {deleteTag, getAdminTags, renameTag} from "$lib/functions/tag.remote";
-    import {cleanTagName, getStandardTags, MAX_TAG_LENGTH, tagKey} from "$lib/tags";
     import type {AdminTagSummary} from "$lib/server/db/tags";
-    import {toast} from "svelte-sonner";
-    import {Loader2, Pencil, Search, Sparkles, Tag, Trash2} from "lucide-svelte";
-
-    type FilterMode = "all" | "custom" | "variants";
+    import {cleanTagName, getStandardTags, MAX_TAG_LENGTH, tagKey} from "$lib/tags";
 
     let tags = $state<AdminTagSummary[]>([]);
     let loading = $state(true);
     let loadError = $state(false);
     let search = $state("");
-    let filterMode = $state<FilterMode>("all");
-    let busyKey = $state<string | null>(null);
+    let input = $state<HTMLInputElement>();
+    let mode = $state("all");
+    let source = $state<AdminTagSummary>();
+    let target = $state("");
+    let removing = $state(false);
+    let open = $state(false);
+    let busy = $state(false);
+    let failed = $state(false);
+    let origin: HTMLButtonElement | undefined;
 
-    // Rename / merge dialog state
-    let renameDialogOpen = $state(false);
-    let renameSource = $state<AdminTagSummary | null>(null);
-    let renameTarget = $state("");
-    let isRenaming = $state(false);
+    const filters = $derived([
+        {key: "all", label: m["admin.tags.filterAll"](), count: tags.length},
+        {key: "custom", label: m["admin.tags.filterCustom"](), count: tags.filter(tag => !tag.isStandard).length},
+        {key: "variants", label: m["admin.tags.filterVariants"](), count: tags.filter(tag => tag.variants.length > 1).length}
+    ]);
+    const filtered = $derived.by(() => {
+        const query = tagKey(search);
+        return tags.filter(tag => {
+            if (mode === "custom" && tag.isStandard) return false;
+            if (mode === "variants" && tag.variants.length <= 1) return false;
+            return !query || tagKey(tag.name).includes(query) || tag.variants.some(v => tagKey(v).includes(query));
+        });
+    });
 
-    // Delete dialog state
-    let deleteDialogOpen = $state(false);
-    let deleteTarget = $state<AdminTagSummary | null>(null);
-    let isDeleting = $state(false);
+    const clean = $derived(cleanTagName(target));
+    const sameName = $derived(clean === source?.name);
+    const canSubmit = $derived(source && (removing || (clean && (!sameName || source.variants.length > 1))));
+    const merge = $derived(clean && tagKey(clean) !== tagKey(source?.name ?? "")
+        ? tags.find(tag => tagKey(tag.name) === tagKey(clean)) : undefined);
+    const suggestions = $derived.by(() => {
+        if (!open || removing || !source) return [];
+        const byKey = new Map<string, string>();
+        for (const name of getStandardTags(getLocale())) byKey.set(tagKey(name), name);
+        for (const tag of tags) byKey.set(tagKey(tag.name), tag.name);
+        byKey.delete(tagKey(source.name));
+        const query = tagKey(target);
+        return Array.from(byKey.entries())
+            .filter(([key]) => key !== query && key.includes(query))
+            .slice(0, 6).map(([, name]) => name);
+    });
 
-    const locale = $derived(getLocale());
-    const standardTags = $derived(getStandardTags(locale));
-
-    async function loadTags() {
-        loading = true;
+    async function load() {
+        if (!open) loading = true;
         loadError = false;
         try {
             tags = await getAdminTags().run();
+            if (mode === "variants" && !tags.some(tag => tag.variants.length > 1)) mode = "all";
         } catch {
             loadError = true;
         } finally {
@@ -48,348 +72,170 @@
         }
     }
 
-    onMount(() => {
-        let active = true;
-        queueMicrotask(() => {
-            if (active) loadTags();
-        });
-        return () => {
-            active = false;
-        };
-    });
+    onMount(() => queueMicrotask(load));
 
-    const variantCount = $derived(tags.filter((t) => t.variants.length > 1).length);
-    const customCount = $derived(tags.filter((t) => !t.isStandard).length);
-
-    $effect(() => {
-        if (filterMode === "variants" && variantCount === 0) {
-            filterMode = "all";
-        }
-    });
-
-    const filteredTags = $derived.by(() => {
-        const query = tagKey(search);
-        return tags.filter((tag) => {
-            if (filterMode === "custom" && tag.isStandard) return false;
-            if (filterMode === "variants" && tag.variants.length <= 1) return false;
-            if (!query) return true;
-            return (
-                tagKey(tag.name).includes(query) ||
-                tag.variants.some((v) => tagKey(v).includes(query))
-            );
-        });
-    });
-
-    const mergeExistingTarget = $derived.by(() => {
-        if (!renameSource) return null;
-        const targetKey = tagKey(renameTarget);
-        if (!targetKey || targetKey === tagKey(renameSource.name)) return null;
-        return tags.find((t) => tagKey(t.name) === targetKey)?.name ?? null;
-    });
-
-    const renameSuggestions = $derived.by(() => {
-        if (!renameSource) return [];
-        const sourceKey = tagKey(renameSource.name);
-        const query = tagKey(renameTarget);
-        const byKey = new Map<string, string>();
-        for (const std of standardTags) {
-            const key = tagKey(std);
-            if (key !== sourceKey) byKey.set(key, std);
-        }
-        for (const existing of tags) {
-            const key = tagKey(existing.name);
-            if (key !== sourceKey && !byKey.has(key)) byKey.set(key, existing.name);
-        }
-        return Array.from(byKey.values())
-            .filter((name) => !query || tagKey(name).includes(query))
-            .slice(0, 8);
-    });
-
-    function openRenameDialog(tag: AdminTagSummary) {
-        renameSource = tag;
-        renameTarget = tag.name;
-        renameDialogOpen = true;
+    function edit(button: HTMLButtonElement, tag: AdminTagSummary, remove = false) {
+        toast.dismiss("admin-tag");
+        origin = button;
+        source = tag;
+        target = tag.name;
+        removing = remove;
+        failed = false;
+        open = true;
     }
 
-    function openDeleteDialog(tag: AdminTagSummary) {
-        deleteTarget = tag;
-        deleteDialogOpen = true;
-    }
-
-    async function handleUnifyVariants(tag: AdminTagSummary) {
+    async function save(event: SubmitEvent) {
+        event.preventDefault();
+        if (!source || busy || !canSubmit) return;
+        busy = true;
+        failed = false;
         try {
-            busyKey = tagKey(tag.name);
-            await renameTag({fromName: tag.name, toName: tag.name});
-            toast.success(m["admin.tags.renamedSuccess"]());
-            await loadTags();
+            if (removing) await deleteTag({name: source.name});
+            else await renameTag({fromName: source.name, toName: clean});
+            await load();
+            toast.success(removing ? m["admin.tags.deletedSuccess"]() : m["admin.tags.renamedSuccess"](), {id: "admin-tag"});
+            await tick();
+            open = false;
         } catch {
-            toast.error(m["actions.error"]());
+            failed = true;
         } finally {
-            busyKey = null;
-        }
-    }
-
-    async function handleRenameSubmit(e: SubmitEvent) {
-        e.preventDefault();
-        if (!renameSource) return;
-        const cleanedTarget = cleanTagName(renameTarget);
-        if (!cleanedTarget) return;
-
-        try {
-            isRenaming = true;
-            await renameTag({fromName: renameSource.name, toName: cleanedTarget});
-            toast.success(m["admin.tags.renamedSuccess"]());
-            renameDialogOpen = false;
-            renameSource = null;
-            await loadTags();
-        } catch {
-            toast.error(m["actions.error"]());
-        } finally {
-            isRenaming = false;
-        }
-    }
-
-    async function handleDeleteConfirm() {
-        if (!deleteTarget) return;
-        try {
-            isDeleting = true;
-            await deleteTag({name: deleteTarget.name});
-            toast.success(m["admin.tags.deletedSuccess"]());
-            deleteDialogOpen = false;
-            deleteTarget = null;
-            await loadTags();
-        } catch {
-            toast.error(m["actions.error"]());
-        } finally {
-            isDeleting = false;
+            busy = false;
         }
     }
 </script>
 
-<div class="space-y-4">
+<section class="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border bg-card p-3.5 sm:p-5 lg:p-6">
     <div class="space-y-1">
-        <div class="flex items-center gap-2">
-            <Tag size={16} class="text-muted-foreground"/>
-            <h3 class="text-sm font-medium">{m["admin.tags.title"]()}</h3>
-        </div>
-        <p class="text-sm text-muted-foreground">{m["admin.tags.description"]()}</p>
+        <h2 class="section-title flex items-center gap-2.5">
+            <Tags class="size-5 shrink-0 text-primary" aria-hidden="true"/>
+            {m["admin.tags.title"]()}
+        </h2>
+        <p class="max-w-prose text-sm leading-relaxed text-muted-foreground">{m["admin.tags.description"]()}</p>
     </div>
 
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div class="relative flex-1 sm:max-w-xs">
-            <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-            <Input
-                bind:value={search}
-                type="search"
-                placeholder={m["admin.tags.searchPlaceholder"]()}
-                class="pl-8"
-            />
+    <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div class="md:w-full md:max-w-sm">
+            <SearchField bind:ref={input} bind:value={search} label={m["admin.tags.searchPlaceholder"]()}/>
         </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-            <Button
-                type="button"
-                size="sm"
-                variant={filterMode === "all" ? "default" : "outline"}
-                onclick={() => filterMode = "all"}
-            >
-                {m["admin.tags.filterAll"]()} ({tags.length})
-            </Button>
-            <Button
-                type="button"
-                size="sm"
-                variant={filterMode === "custom" ? "default" : "outline"}
-                onclick={() => filterMode = "custom"}
-            >
-                {m["admin.tags.filterCustom"]()} ({customCount})
-            </Button>
-            {#if variantCount > 0}
-                <Button
-                    type="button"
-                    size="sm"
-                    variant={filterMode === "variants" ? "default" : "outline"}
-                    onclick={() => filterMode = "variants"}
-                >
-                    {m["admin.tags.filterVariants"]()} ({variantCount})
-                </Button>
-            {/if}
-        </div>
+        {#if !loadError && !loading}
+            <div class="flex flex-wrap gap-1.5">
+                {#each filters as filter}
+                    {#if filter.key !== "variants" || filter.count}
+                        <Button size="sm" variant={mode === filter.key ? "default" : "outline"}
+                                class="max-sm:grow" aria-pressed={mode === filter.key} onclick={() => mode = filter.key}>
+                            {filter.label} ({filter.count})
+                        </Button>
+                    {/if}
+                {/each}
+            </div>
+        {/if}
     </div>
 
     {#if loading}
-        <div class="flex items-center justify-center py-8 text-sm text-muted-foreground">
-            <Loader2 class="mr-2 size-4 animate-spin"/>
-            {m.loading()}
-        </div>
+        <p role="status" class="py-8 text-center text-sm text-muted-foreground">{m.loading()}</p>
     {:else if loadError}
-        <div class="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
-            <span class="text-destructive">{m["admin.tags.loadError"]()}</span>
-            <Button type="button" size="sm" variant="outline" onclick={loadTags}>{m["actions.retry"]()}</Button>
+        <ErrorState message={m["admin.tags.loadError"]()} onRetry={load}/>
+    {:else if !filtered.length}
+        <div class="space-y-3 rounded-xl border border-dashed py-8 text-center">
+            <p role="status" class="text-sm text-muted-foreground">{m["admin.tags.empty"]()}</p>
+            {#if search || mode !== "all"}
+                <Button variant="outline" onclick={() => {search = ""; mode = "all"; input?.focus();}}>
+                    {m["admin.tags.reset"]()}
+                </Button>
+            {/if}
         </div>
-    {:else if filteredTags.length === 0}
-        <p class="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
-            {m["admin.tags.empty"]()}
-        </p>
     {:else}
-        <div class="divide-y divide-border rounded-lg border border-border">
-            {#each filteredTags as tag (tagKey(tag.name))}
-                {@const hasVariants = tag.variants.length > 1}
-                {@const isBusy = busyKey === tagKey(tag.name)}
-                <div class="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div class="min-w-0 space-y-1">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="font-medium text-sm">{tag.name}</span>
-                            <Badge variant={tag.isStandard ? "secondary" : "outline"} class="text-[11px]">
+        <p role="status" class="sr-only">{m["admin.tags.count"]({count: filtered.length})}</p>
+        <ul class="divide-y border-y">
+            {#each filtered as tag (tagKey(tag.name))}
+                <li class="flex items-center justify-between gap-2 py-3">
+                    <div class="min-w-0 space-y-1.5 wrap-anywhere">
+                        <p class="text-sm font-semibold">{tag.name}</p>
+                        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            <span class="rounded-md bg-muted px-1.5 py-0.5">
                                 {tag.isStandard ? m["admin.tags.standardBadge"]() : m["admin.tags.customBadge"]()}
-                            </Badge>
-                            <span class="text-xs text-muted-foreground">
-                                {m["admin.tags.recipeCount"]({count: tag.count})}
                             </span>
-                        </div>
-                        {#if hasVariants}
-                            <p class="text-xs text-amber-600 dark:text-amber-400">
+                            {m["admin.tags.recipeCount"]({count: tag.count})}
+                        </p>
+                        {#if tag.variants.length > 1}
+                            <p class="text-xs leading-relaxed text-primary">
                                 {m["admin.tags.variantsLabel"]({variants: tag.variants.join(", ")})}
                             </p>
                         {/if}
                     </div>
-
-                    <div class="flex shrink-0 items-center gap-1.5">
-                        {#if hasVariants}
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                disabled={isBusy}
-                                onclick={() => handleUnifyVariants(tag)}
-                                class="gap-1.5"
-                            >
-                                {#if isBusy}
-                                    <Loader2 class="size-3.5 animate-spin"/>
-                                {:else}
-                                    <Sparkles class="size-3.5"/>
-                                {/if}
-                                {m["admin.tags.unify"]()}
-                            </Button>
-                        {/if}
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={m["admin.tags.rename"]() + ": " + tag.name}
-                            onclick={() => openRenameDialog(tag)}
-                            class="gap-1.5"
-                        >
-                            <Pencil class="size-3.5"/>
-                            <span class="hidden md:inline">{m["admin.tags.rename"]()}</span>
+                    <div class="flex shrink-0 items-center gap-1">
+                        <Button variant="ghost" class="size-11 p-0 sm:w-auto sm:px-3"
+                                aria-label={m["admin.tags.rename"]() + " · " + tag.name} title={m["admin.tags.rename"]()}
+                                onclick={event => edit(event.currentTarget as HTMLButtonElement, tag)}>
+                            <Pencil aria-hidden="true"/>
+                            <span class="hidden sm:inline">{m["admin.tags.edit"]()}</span>
                         </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            aria-label={m["actions.delete"]() + ": " + tag.name}
-                            onclick={() => openDeleteDialog(tag)}
-                            class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        >
-                            <Trash2 class="size-3.5"/>
+                        <Button variant="ghost" size="icon" class="size-11 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                aria-label={m["actions.delete"]() + " · " + tag.name} title={m["actions.delete"]()}
+                                onclick={event => edit(event.currentTarget as HTMLButtonElement, tag, true)}>
+                            <Trash2 aria-hidden="true"/>
                         </Button>
                     </div>
-                </div>
+                </li>
             {/each}
-        </div>
+        </ul>
     {/if}
-</div>
+</section>
 
-<Dialog.Root bind:open={renameDialogOpen}>
-    <Dialog.Content class="sm:max-w-[460px]">
-        <Dialog.Header>
-            <Dialog.Title>{m["admin.tags.renameTitle"]()}</Dialog.Title>
-            {#if renameSource}
-                <Dialog.Description>
-                    {m["admin.tags.renameDescription"]({tag: renameSource.name})}
+<Dialog.Root bind:open>
+    <Dialog.Content showCloseButton={!busy}
+        onEscapeKeydown={event => {if (busy) event.preventDefault();}}
+        onInteractOutside={event => {if (busy) event.preventDefault();}}
+        onCloseAutoFocus={event => {event.preventDefault(); (origin?.isConnected ? origin : input)?.focus();}}>
+        {#if source}
+            <Dialog.Header>
+                <Dialog.Title>{removing ? m["admin.tags.deleteTitle"]() : m["admin.tags.renameTitle"]()}</Dialog.Title>
+                <Dialog.Description class="wrap-anywhere">
+                    {removing ? m["admin.tags.deleteDescription"]({tag: source.name}) : m["admin.tags.renameDescription"]({tag: source.name})}
+                    <span class="mt-1 block font-medium text-foreground">{m["admin.tags.recipeCount"]({count: source.count})}</span>
                 </Dialog.Description>
-            {/if}
-        </Dialog.Header>
-
-        <form id="admin-rename-tag-form" class="space-y-4 py-2" onsubmit={handleRenameSubmit}>
-            <div class="space-y-1.5">
-                <Label for="rename-tag-input">{m["admin.tags.newNameLabel"]()}</Label>
-                <Input
-                    id="rename-tag-input"
-                    bind:value={renameTarget}
-                    maxlength={MAX_TAG_LENGTH}
-                    placeholder={m["admin.tags.newNamePlaceholder"]()}
-                    required
-                />
-            </div>
-
-            {#if mergeExistingTarget}
-                <p class="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
-                    {m["admin.tags.mergeNotice"]({target: mergeExistingTarget})}
-                </p>
-            {/if}
-
-            {#if renameSuggestions.length > 0}
-                <div class="flex flex-wrap gap-1.5">
-                    {#each renameSuggestions as suggestion (suggestion)}
-                        <button
-                            type="button"
-                            class="rounded-full border border-border bg-background px-2.5 py-1 text-xs transition hover:bg-accent dark:bg-input/20 dark:hover:bg-input/40"
-                            onclick={() => renameTarget = suggestion}
-                        >
-                            {suggestion}
-                        </button>
-                    {/each}
-                </div>
-            {/if}
-        </form>
-
-        <Dialog.Footer class="gap-2">
-            <Dialog.Close>
-                {#snippet child({props})}
-                    <Button {...props} variant="outline">{m["actions.cancel"]()}</Button>
-                {/snippet}
-            </Dialog.Close>
-            <Button
-                type="submit"
-                form="admin-rename-tag-form"
-                disabled={isRenaming || !cleanTagName(renameTarget)}
-            >
-                {#if isRenaming}
-                    <Loader2 class="mr-2 size-4 animate-spin"/>
+            </Dialog.Header>
+            <form class="grid min-w-0 grid-cols-1 gap-4" onsubmit={save}>
+                {#if !removing}
+                    <div class="space-y-2">
+                        <Label for="rename-tag-input">{m["admin.tags.newNameLabel"]()}</Label>
+                        <Input id="rename-tag-input" bind:value={target} maxlength={MAX_TAG_LENGTH} required
+                               placeholder={m["admin.tags.newNamePlaceholder"]()} disabled={busy} oninput={() => failed = false}/>
+                        {#if source.variants.length > 1}
+                            <p class="text-sm wrap-anywhere text-muted-foreground">
+                                {m["admin.tags.variantsLabel"]({variants: source.variants.join(", ")})}
+                            </p>
+                        {/if}
+                    </div>
+                    {#if merge}
+                        <p role="status" class="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm wrap-anywhere">
+                            {m["admin.tags.mergeNotice"]({target: merge.name})}
+                        </p>
+                    {/if}
+                    {#if suggestions.length > 0}
+                        <div class="space-y-2">
+                            <p class="text-xs text-muted-foreground">{m["admin.tags.suggestions"]()}</p>
+                            <div class="flex flex-wrap gap-1.5">
+                                {#each suggestions as suggestion}
+                                    <Button type="button" size="sm" variant="outline" class="max-w-full rounded-full wrap-anywhere"
+                                            disabled={busy} onclick={() => {target = suggestion; failed = false;}}>
+                                        {suggestion}
+                                    </Button>
+                                {/each}
+                            </div>
+                        </div>
+                    {/if}
                 {/if}
-                {m["actions.save"]()}
-            </Button>
-        </Dialog.Footer>
-    </Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root bind:open={deleteDialogOpen}>
-    <Dialog.Content class="sm:max-w-[420px]">
-        <Dialog.Header>
-            <Dialog.Title class="text-destructive">{m["admin.tags.deleteTitle"]()}</Dialog.Title>
-            {#if deleteTarget}
-                <Dialog.Description>
-                    {m["admin.tags.deleteDescription"]({tag: deleteTarget.name, count: deleteTarget.count})}
-                </Dialog.Description>
-            {/if}
-        </Dialog.Header>
-        <Dialog.Footer class="gap-2">
-            <Dialog.Close>
-                {#snippet child({props})}
-                    <Button {...props} variant="outline">{m["actions.cancel"]()}</Button>
-                {/snippet}
-            </Dialog.Close>
-            <Button
-                type="button"
-                variant="destructive"
-                disabled={isDeleting}
-                onclick={handleDeleteConfirm}
-            >
-                {#if isDeleting}
-                    <Loader2 class="mr-2 size-4 animate-spin"/>
-                {/if}
-                {m["actions.delete"]()}
-            </Button>
-        </Dialog.Footer>
+                {#if failed}<p role="alert" class="text-sm text-destructive">{m["actions.error"]()}</p>{/if}
+                <Dialog.Footer>
+                    <Button type="button" variant="outline" disabled={busy} onclick={() => open = false}>{m["actions.cancel"]()}</Button>
+                    <Button type="submit" variant={removing ? "destructive" : "default"} disabled={busy || !canSubmit}>
+                        {#if busy}<Loader2 class="animate-spin" aria-hidden="true"/>{/if}
+                        {removing ? m["actions.delete"]() : merge ? m["admin.tags.merge"]() :
+                            sameName && source.variants.length > 1 ? m["admin.tags.unify"]() : m["actions.save"]()}
+                    </Button>
+                </Dialog.Footer>
+            </form>
+        {/if}
     </Dialog.Content>
 </Dialog.Root>
