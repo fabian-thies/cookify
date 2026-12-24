@@ -542,7 +542,17 @@
     "searchPlaceholder": "Buscar recetas...",
     "noRecipes": "No se encontraron recetas",
     "dropHere": "Suelta la receta aquí",
-    "addHere": "Añadir aquí",
+    "shortAdd": "Añadir",
+    "addForDay": "Añadir una receta para el {date}",
+    "selectRecipe": "Elige una receta",
+    "dragHint": "Elige una receta o arrástrala a un día.",
+    "dayLabel": "Día",
+    "alreadyPlanned": "Ya has planificado esta receta para este día. Puedes cambiar las porciones.",
+    "removeRecipe": "Quitar {title} del plan semanal",
+    "removed": "Receta eliminada del plan semanal",
+    "undo": "Deshacer",
+    "back": "Volver",
+    "saved": "Plan semanal actualizado",
     "filter": {
       "all": "Todas",
       "mine": "Mías",
@@ -550,10 +560,9 @@
     },
     "error": {
       "load": "Error al cargar el plan semanal",
-      "add": "Error al añadir la receta",
+      "add": "No se pudo guardar la comida.",
       "remove": "Error al eliminar la receta",
-      "recipes": "No se pudieron cargar las recetas.",
-      "checkItem": "No se pudo guardar la marca"
+      "recipes": "No se pudieron cargar las recetas."
     },
     "day": {
       "monday": "Lunes",
@@ -573,18 +582,21 @@
       "sharedList": "Lista de {username}",
       "listLabel": "Elegir lista de compras",
       "itemName": "Añadir un artículo",
+      "added": "Se añadió {name} a la lista",
       "add": "Añadir",
       "alreadyHave": "Ya lo tengo",
       "removeItem": "Quitar {name}",
       "share": "Compartir lista",
-      "shareHint": "El acceso se aplica a todas las semanas. Tu plan de comidas sigue siendo privado.",
+      "shareHint": "Esta cuenta podrá ver y editar tus listas de compras de todas las semanas. Tu plan semanal seguirá siendo privado.",
       "username": "Nombre de usuario",
       "grant": "Dar acceso",
       "revoke": "Quitar el acceso a {username}",
       "userUnavailable": "Introduce el nombre exacto de otra cuenta de Cookify.",
       "loadError": "No se pudo cargar la lista de compras.",
       "changeError": "No se pudo guardar el cambio.",
-      "close": "Cerrar lista de compras"
+      "close": "Cerrar lista de compras",
+      "progress": "{done} de {total} completados",
+      "noAccess": "Ya no tienes acceso a esta lista. Se ha vuelto a abrir tu propia lista."
     },
     "category": {
       "produce": "Frutas y verduras",
@@ -599,19 +611,21 @@
     "calendar": {
       "button": "Suscribirse",
       "title": "Suscripción al calendario",
-      "description": "Añade tu plan semanal a tu aplicación de calendario. El calendario se actualiza automáticamente varias veces al día.",
+      "description": "Suscríbete a tu plan semanal en tu aplicación de calendario. La frecuencia de actualización depende de la aplicación.",
       "linkLabel": "URL del feed del calendario",
       "copy": "Copiar enlace",
       "copied": "Enlace copiado",
-      "copyError": "No se pudo copiar el enlace",
+      "copyError": "Copia el enlace seleccionado manualmente.",
       "rotated": "Nuevo enlace de calendario creado",
       "rotate": "Crear nuevo enlace",
       "error": "No se pudo cargar el enlace del calendario",
       "howToTitle": "Cómo suscribirse",
       "step1": "Copia este enlace.",
       "step2": "Abre tu aplicación de calendario y elige «Añadir calendario desde URL».",
-      "step3": "Pega el enlace y confirma. Los cambios del plan se sincronizarán automáticamente.",
-      "security": "Cualquiera con este enlace puede ver tu plan semanal. Crea un enlace nuevo para revocar los anteriores."
+      "step3": "Pega el enlace y confirma la suscripción.",
+      "security": "Cualquier persona con este enlace puede ver tu plan semanal, incluidos los títulos de las recetas privadas. Mantén el enlace en privado.",
+      "confirmTitle": "¿Reemplazar el enlace del calendario?",
+      "confirmHint": "El enlace actual dejará de funcionar de inmediato. Las suscripciones existentes necesitarán el nuevo enlace."
     }
   },
   "recipe.list.ingredientsOnly": "Solo ingredientes",
@@ -681,8 +695,6 @@
   "recipe.form.unsavedChanges": "Tienes cambios sin guardar. ¿Salir sin guardar?",
   "login.showPassword": "Mostrar contraseña",
   "login.hidePassword": "Ocultar contraseña",
-  "mealPlan.chooseDay": "Elige un día para {title}.",
-  "mealPlan.tapToPlan": "Selecciona una receta y añádela a un día",
   "pwa": {
     "installTitle": "Instalar Cookify",
     "installText": "Añade Cookify a tu pantalla de inicio y consulta recetas guardadas sin conexión.",

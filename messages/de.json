@@ -542,7 +542,17 @@
     "searchPlaceholder": "Rezepte durchsuchen...",
     "noRecipes": "Keine Rezepte gefunden",
     "dropHere": "Rezept hier ablegen",
-    "addHere": "Hier hinzufügen",
+    "shortAdd": "Hinzufügen",
+    "addForDay": "Rezept für {date} hinzufügen",
+    "selectRecipe": "Rezept auswählen",
+    "dragHint": "Wähle ein Rezept oder ziehe es auf einen Tag.",
+    "dayLabel": "Tag",
+    "alreadyPlanned": "Dieses Rezept ist für diesen Tag schon eingeplant. Du kannst die Portionen ändern.",
+    "removeRecipe": "{title} aus dem Wochenplan entfernen",
+    "removed": "Aus dem Wochenplan entfernt",
+    "undo": "Rückgängig",
+    "back": "Zurück",
+    "saved": "Wochenplan aktualisiert",
     "filter": {
       "all": "Alle",
       "mine": "Meine",
@@ -550,10 +560,9 @@
     },
     "error": {
       "load": "Wochenplan konnte nicht geladen werden",
-      "add": "Rezept konnte nicht hinzugefügt werden",
+      "add": "Der Eintrag konnte nicht gespeichert werden.",
       "remove": "Rezept konnte nicht entfernt werden",
-      "recipes": "Die Rezepte konnten nicht geladen werden.",
-      "checkItem": "Häkchen konnte nicht gespeichert werden"
+      "recipes": "Die Rezepte konnten nicht geladen werden."
     },
     "day": {
       "monday": "Montag",
@@ -573,18 +582,21 @@
       "sharedList": "Liste von {username}",
       "listLabel": "Einkaufsliste auswählen",
       "itemName": "Artikel hinzufügen",
+      "added": "{name} zur Liste hinzugefügt",
       "add": "Hinzufügen",
       "alreadyHave": "Schon da",
       "removeItem": "{name} entfernen",
       "share": "Liste teilen",
-      "shareHint": "Die Freigabe gilt für alle Wochen. Dein Wochenplan bleibt privat.",
+      "shareHint": "Dieses Konto kann deine Einkaufslisten für alle Wochen ansehen und bearbeiten. Dein Wochenplan bleibt privat.",
       "username": "Benutzername",
       "grant": "Zugriff geben",
       "revoke": "Zugriff für {username} entziehen",
       "userUnavailable": "Gib den genauen Benutzernamen eines anderen Cookify-Kontos ein.",
       "loadError": "Die Einkaufsliste konnte nicht geladen werden.",
       "changeError": "Die Änderung wurde nicht gespeichert.",
-      "close": "Einkaufsliste schließen"
+      "close": "Einkaufsliste schließen",
+      "progress": "{done} von {total} erledigt",
+      "noAccess": "Du hast keinen Zugriff mehr auf diese Liste. Deine eigene Liste ist wieder geöffnet."
     },
     "category": {
       "produce": "Obst & Gemüse",
@@ -599,19 +611,21 @@
     "calendar": {
       "button": "Kalender-Abo",
       "title": "Kalender-Abo",
-      "description": "Füge deinen Wochenplan zu deiner Kalender-App hinzu. Der Kalender aktualisiert sich mehrmals täglich automatisch.",
+      "description": "Abonniere deinen Wochenplan in deiner Kalender-App. Wie oft er sich aktualisiert, hängt von der App ab.",
       "linkLabel": "Kalender-Feed-URL",
       "copy": "Link kopieren",
       "copied": "Link kopiert",
-      "copyError": "Link konnte nicht kopiert werden",
+      "copyError": "Kopiere den markierten Link bitte manuell.",
       "rotated": "Neuer Kalender-Link erstellt",
       "rotate": "Neuen Link erzeugen",
       "error": "Kalender-Link konnte nicht geladen werden",
       "howToTitle": "So abonnierst du",
       "step1": "Kopiere diesen Link.",
       "step2": "Öffne deine Kalender-App und wähle „Kalender aus URL hinzufügen“.",
-      "step3": "Füge den Link ein und bestätige. Änderungen am Wochenplan werden automatisch synchronisiert.",
-      "security": "Jeder mit diesem Link kann deinen Wochenplan sehen. Erzeuge einen neuen Link, um alte zu widerrufen."
+      "step3": "Füge den Link ein und bestätige das Abo.",
+      "security": "Alle mit diesem Link sehen deinen Wochenplan, auch die Titel privater Rezepte. Halte den Link geheim.",
+      "confirmTitle": "Kalender-Link ersetzen?",
+      "confirmHint": "Der bisherige Link wird sofort ungültig. Bestehende Abos brauchen den neuen Link."
     }
   },
   "recipe.list.ingredientsOnly": "Nur Zutaten",
@@ -681,8 +695,6 @@
   "recipe.form.unsavedChanges": "Du hast ungespeicherte Änderungen. Ohne Speichern verlassen?",
   "login.showPassword": "Passwort anzeigen",
   "login.hidePassword": "Passwort verbergen",
-  "mealPlan.chooseDay": "Wähle einen Tag für {title}.",
-  "mealPlan.tapToPlan": "Rezept auswählen und einem Tag hinzufügen",
   "pwa": {
     "installTitle": "Cookify installieren",
     "installText": "Zum Startbildschirm hinzufügen und ausgewählte Rezepte offline nutzen.",

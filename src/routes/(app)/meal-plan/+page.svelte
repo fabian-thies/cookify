@@ -1,646 +1,369 @@
 <script lang="ts">
-    import {
-        getFavoriteRecipes,
-        getRecipes,
-        getRecipesByUserId,
-        searchRecipes,
-    } from "$lib/functions/recipe.remote";
-    import {
-        getMealPlan,
-        addToMealPlan,
-        updateMealPlanServings,
-        removeFromMealPlan,
-        getCalendarFeed,
-        rotateCalendarFeed,
-    } from "$lib/functions/meal-plan.remote";
-    import { Button, buttonVariants } from "$lib/components/ui/button";
-    import { Input } from "$lib/components/ui/input";
-    import { Label } from "$lib/components/ui/label";
-    import { Spinner } from "$lib/components/ui/spinner";
-    import * as Dialog from "$lib/components/ui/dialog";
-    import { ChevronLeft, ChevronRight, Clock, Heart, Loader2, Plus, Search, ShoppingCart, Trash2, X, CalendarPlus, Copy, Check, RefreshCw, Pencil, UtensilsCrossed } from "lucide-svelte";
-    import { toast } from "svelte-sonner";
-    import type { Recipe } from "$lib/server/db/recipe";
-    import { m } from "$lib/paraglide/messages";
-    import { getLocale } from "$lib/paraglide/runtime.js";
-    import { imageVariantUrl } from "$lib/images";
+    import {onMount, tick} from "svelte";
+    import {MediaQuery} from "svelte/reactivity";
+    import {goto} from "$app/navigation";
+    import {page} from "$app/state";
+    import {ChevronLeft, ChevronRight, Clock, Pencil, Plus, ShoppingCart, Trash2, X} from "lucide-svelte";
+    import {toast} from "svelte-sonner";
+    import type {PageProps} from "./$types";
+    import ErrorState from "$lib/components/ErrorState.svelte";
+    import CalendarDialog from "$lib/components/meal-plan/CalendarDialog.svelte";
+    import PlanDialog from "$lib/components/meal-plan/PlanDialog.svelte";
+    import RecipePicker from "$lib/components/recipe/widgets/RecipePicker.svelte";
     import ShoppingList from "$lib/components/meal-plan/ShoppingList.svelte";
-    import { MAX_SERVINGS, parseServings, servingsQuery } from "$lib/servings";
+    import {addDays, daysOfWeek, localDate, startOfWeek} from "$lib/components/meal-plan/week";
+    import RecipeImage from "$lib/components/recipe/widgets/RecipeImage.svelte";
+    import {Button} from "$lib/components/ui/button";
+    import {Spinner} from "$lib/components/ui/spinner";
+    import {addToMealPlan, getMealPlan, removeFromMealPlan} from "$lib/functions/meal-plan.remote";
+    import {m} from "$lib/paraglide/messages";
+    import {getLocale} from "$lib/paraglide/runtime.js";
+    import {servingsQuery} from "$lib/servings";
+    import type {Recipe} from "$lib/server/db/recipe";
 
-    type MealPlanEntry = Awaited<ReturnType<typeof getMealPlan>>[number];
-    type RecipeScope = "all" | "mine" | "favorites";
+    type Entry = Awaited<ReturnType<typeof getMealPlan>>[number];
 
-    let { data } = $props();
-    const userId = $derived(data.userId ?? '');
+    const {data}: PageProps = $props();
+    const desktop = new MediaQuery("(min-width: 64rem)");
+    const range = $derived(new Intl.DateTimeFormat(getLocale(), {month: "short", day: "numeric", year: "numeric"}));
+    let today = $state(localDate(new Date()));
+    const monday = $derived(startOfWeek(page.url.searchParams.get("week"), today));
+    const days = $derived(daysOfWeek(monday));
+    const weekLabel = $derived(range.formatRange(monday, addDays(monday, 6)));
 
-    const dayNames = $derived([
-        m["mealPlan.day.monday"](),
-        m["mealPlan.day.tuesday"](),
-        m["mealPlan.day.wednesday"](),
-        m["mealPlan.day.thursday"](),
-        m["mealPlan.day.friday"](),
-        m["mealPlan.day.saturday"](),
-        m["mealPlan.day.sunday"](),
-    ]);
-
-    function getMonday(d: Date): Date {
-        const date = new Date(d);
-        const day = date.getDay();
-        const diff = date.getDate() - day + (day === 0 ? -6 : 1);
-        date.setDate(diff);
-        date.setHours(0, 0, 0, 0);
-        return date;
-    }
-
-    function formatDate(d: Date): string {
-        const year = d.getFullYear();
-        const month = String(d.getMonth() + 1).padStart(2, "0");
-        const day = String(d.getDate()).padStart(2, "0");
-        return `${year}-${month}-${day}`;
-    }
-
-    function getWeekDays(monday: Date): { name: string; date: string }[] {
-        return dayNames.map((n, i) => {
-            const day = new Date(monday);
-            day.setDate(monday.getDate() + i);
-            return { name: n, date: formatDate(day) };
-        });
-    }
-
-    let weekOffset = $state(0);
-    let mealPlanEntries = $state<MealPlanEntry[]>([]);
-    let ownRecipes = $state<Recipe[]>([]);
-    let favoriteRecipes = $state<Recipe[]>([]);
-    let publicRecipes = $state<Recipe[]>([]);
-    let remoteSearchRecipes = $state<Recipe[] | null>(null);
-    let searchingRecipes = $state(false);
-    let recipeScope = $state<RecipeScope>("all");
-    let recipeSearch = $state("");
+    let entries = $state<Entry[]>([]);
+    let ready = $state(false);
     let loading = $state(true);
-    let error = $state<string | null>(null);
-    let sidebarOpen = $state(false);
-    let shoppingListOpen = $state(false);
-    let adding = $state(false);
-    let servingsDialogOpen = $state(false);
-    let servingsInput = $state<number>();
-    let servingsError = $state<string | null>(null);
-    let plannedMeal = $state<{recipeId: number; title: string; date: string; entryId?: number}>();
+    let loadFailed = $state(false);
+    let removing = $state<number | null>(null);
     let loadVersion = 0;
-    let recipesLoadVersion = 0;
+    let focusToday = false;
     let shoppingRevision = $state(0);
-    let selectedRecipeId = $state<number | null>(null);
-    let calendarDialogOpen = $state(false);
-    let calendarUrl = $state("");
-    let calendarLoading = $state(false);
-    let calendarCopied = $state(false);
-    let calendarRotating = $state(false);
-    let calendarError = $state<string | null>(null);
+    let panel = $state<"recipes" | "shopping" | null>(null);
+    let planner: ReturnType<typeof PlanDialog>;
+    let picker = $state<ReturnType<typeof RecipePicker>>();
+    let dragging = $state<Recipe | null>(null);
+    let hoveredDate = $state("");
 
-    const monday = $derived(getMonday(new Date(Date.now() + weekOffset * 7 * 86400000)));
+    onMount(() => { ready = true; });
 
-    const weekDays = $derived(getWeekDays(monday));
-    const today = $derived(formatDate(new Date()));
+    $effect(() => {
+        if (!desktop.current && panel === "recipes") panel = null;
+    });
 
-    function mergeRecipes(...lists: Recipe[][]): Recipe[] {
-        const seen = new Set<number>();
-        const merged: Recipe[] = [];
-        for (const list of lists) {
-            for (const recipe of list) {
-                if (!seen.has(recipe.id)) {
-                    seen.add(recipe.id);
-                    merged.push(recipe);
+    async function loadPlan(refresh = false) {
+        const version = ++loadVersion;
+        if (!refresh) loading = true;
+        loadFailed = false;
+        try {
+            const result = await getMealPlan({startDate: days[0].date, endDate: days[6].date}).run();
+            if (version === loadVersion) entries = result;
+        } catch {
+            if (version === loadVersion) loadFailed = true;
+        } finally {
+            if (version === loadVersion) {
+                loading = false;
+                if (focusToday && !loadFailed) {
+                    focusToday = false;
+                    await tick();
+                    document.getElementById(`day-${today}`)?.focus();
                 }
             }
         }
-        return merged;
     }
 
-    const favoriteIds = $derived(new Set(favoriteRecipes.map((r) => r.id)));
-    const allRecipes = $derived(mergeRecipes(favoriteRecipes, ownRecipes, publicRecipes));
-    const recipes = $derived(mergeRecipes(allRecipes, remoteSearchRecipes ?? []));
-
     $effect(() => {
-        const term = recipeSearch.trim();
-        if (recipeScope !== "all" || !term) {
-            remoteSearchRecipes = null;
-            searchingRecipes = false;
+        days;
+        data.userId;
+        queueMicrotask(() => loadPlan());
+    });
+
+    function changeWeek(direction: -1 | 0 | 1) {
+        today = localDate(new Date());
+        const url = new URL(page.url);
+        const next = direction === 0 ? startOfWeek(null, today) : addDays(monday, direction * 7);
+        const current = next.getTime() === startOfWeek(null, today).getTime();
+        if (current) url.searchParams.delete("week");
+        else url.searchParams.set("week", localDate(next));
+        if (url.search !== page.url.search) {
+            focusToday = direction === 0 && panel !== "shopping";
+            void goto(url, {noScroll: true, keepFocus: true, replaceState: true});
+        } else if (direction === 0 && panel !== "shopping") {
+            document.getElementById(`day-${today}`)?.focus();
+        }
+    }
+
+    function planChanged() {
+        shoppingRevision++;
+        void loadPlan(true);
+    }
+
+    async function undoRemove(entry: Entry) {
+        try {
+            await addToMealPlan({recipeId: entry.recipeId, date: entry.date, servings: entry.servings ?? undefined});
+            planChanged();
+        } catch {
+            toast.error(m["mealPlan.error.add"]());
+        }
+    }
+
+    async function remove(entry: Entry) {
+        if (removing !== null) return;
+        removing = entry.id;
+        try {
+            await removeFromMealPlan({mealPlanId: entry.id});
+            entries = entries.filter(item => item.id !== entry.id);
+            shoppingRevision++;
+            toast.success(m["mealPlan.removed"](), {
+                action: {label: m["mealPlan.undo"](), onClick: () => undoRemove(entry)}
+            });
+            await tick();
+            document.getElementById(`add-${entry.date}`)?.focus({preventScroll: true});
+        } catch {
+            toast.error(m["mealPlan.error.remove"]());
+        } finally {
+            removing = null;
+        }
+    }
+
+    async function toggleRecipes(button: HTMLElement) {
+        if (!desktop.current) {
+            button.focus({preventScroll: true});
+            planner.choose();
             return;
         }
-
-        let cancelled = false;
-        searchingRecipes = true;
-        const timer = setTimeout(async () => {
-            try {
-                const results = await searchRecipes({ query: term.slice(0, 100) }).run();
-                if (!cancelled) {
-                    remoteSearchRecipes = results as Recipe[];
-                }
-            } catch {
-                if (!cancelled) {
-                    remoteSearchRecipes = null;
-                }
-            } finally {
-                if (!cancelled) {
-                    searchingRecipes = false;
-                }
-            }
-        }, 250);
-
-        return () => {
-            cancelled = true;
-            clearTimeout(timer);
-        };
-    });
-
-    const filteredRecipes = $derived.by(() => {
-        const term = recipeSearch.trim().toLowerCase();
-        const matchesTerm = (recipe: Recipe) =>
-            !term ||
-            recipe.title.toLowerCase().includes(term) ||
-            (recipe.tags ?? []).some((tag) => tag.toLowerCase().includes(term));
-
-        if (recipeScope === "mine") {
-            return ownRecipes.filter(matchesTerm);
-        }
-        if (recipeScope === "favorites") {
-            return favoriteRecipes.filter(matchesTerm);
-        }
-        if (!term) {
-            return allRecipes;
-        }
-        return mergeRecipes(allRecipes.filter(matchesTerm), remoteSearchRecipes ?? []);
-    });
-
-    function entriesForDate(date: string): MealPlanEntry[] {
-        return mealPlanEntries.filter((e) => e.date === date);
+        panel = panel === "recipes" ? null : "recipes";
+        await tick();
+        picker?.focusSearch();
     }
 
-    async function loadPlan() {
-        if (!userId) return;
-        const version = ++loadVersion;
-        loading = true;
-        error = null;
-        try {
-            const start = weekDays[0].date;
-            const end = weekDays[6].date;
-            const plan = await getMealPlan({ startDate: start, endDate: end }).run();
-            if (version !== loadVersion) return;
-            mealPlanEntries = plan;
-        } catch (e: any) {
-            if (version === loadVersion) error = m["mealPlan.error.load"]();
-        } finally {
-            if (version === loadVersion) loading = false;
-        }
+    async function toggleShopping() {
+        panel = panel === "shopping" ? null : "shopping";
+        await tick();
+        document.getElementById("shopping-title")?.focus({preventScroll: true});
     }
 
-    async function loadRecipes() {
-        if (!userId) return;
-        const version = ++recipesLoadVersion;
-        try {
-            const [userRecipes, favorites, visibleRecipes] = await Promise.all([
-                getRecipesByUserId({ userId }).run(),
-                getFavoriteRecipes().run(),
-                getRecipes({ limit: 100, orderBy: "recent" }).run(),
-            ]);
-            if (version !== recipesLoadVersion) return;
-            ownRecipes = userRecipes;
-            favoriteRecipes = favorites as Recipe[];
-            publicRecipes = visibleRecipes;
-        } catch {
-            if (version === recipesLoadVersion) error = m["mealPlan.error.load"]();
-        }
+    function handleEscape(event: KeyboardEvent) {
+        const target = event.target;
+        if (event.key !== "Escape" || event.defaultPrevented || !panel || !(target instanceof Element)) return;
+        if (!target.closest("#recipe-picker, #shopping-list") || target.closest('[role="combobox"][aria-expanded="true"]')) return;
+        if (target instanceof HTMLInputElement && target.type === "search" && target.value) return;
+        closePanel();
     }
 
-    $effect(() => {
-        weekDays;
-        userId;
-        queueMicrotask(loadPlan);
-    });
-
-    $effect(() => {
-        userId;
-        queueMicrotask(loadRecipes);
-    });
-
-    function prevWeek() {
-        weekOffset--;
+    function closePanel() {
+        document.getElementById(panel === "recipes" ? "toggle-recipes" : "toggle-shopping")?.focus();
+        panel = null;
     }
 
-    function nextWeek() {
-        weekOffset++;
-    }
-
-    function goToCurrentWeek() {
-        weekOffset = 0;
-    }
-
-    function handleDrop(e: DragEvent, date: string) {
-        e.preventDefault();
-        const recipeId = e.dataTransfer?.getData("text/plain");
-        if (!recipeId) return;
-
-        const id = parseInt(recipeId, 10);
-        if (isNaN(id)) return;
-
-        planRecipe(id, date);
-    }
-
-    function planRecipe(id: number, date: string) {
-        const entry = entriesForDate(date).find((entry) => entry.recipeId === id);
-        const recipe = entry?.recipe ?? recipes.find((recipe) => recipe.id === id);
-        if (!recipe || adding) return;
-
-        plannedMeal = {recipeId: id, title: recipe.title, date, entryId: entry?.id};
-        servingsInput = parseServings(entry?.servings ?? recipe.servings) ?? 1;
-        servingsError = null;
-        servingsDialogOpen = true;
-    }
-
-    async function savePlannedMeal(event: SubmitEvent) {
+    function drop(event: DragEvent, date: string) {
         event.preventDefault();
-        const servings = parseServings(servingsInput);
-        if (!plannedMeal || !servings || adding) return;
-
-        adding = true;
-        servingsError = null;
-        const {recipeId, date, entryId} = plannedMeal;
-        try {
-            if (entryId) {
-                await updateMealPlanServings({ mealPlanId: entryId, servings });
-            } else {
-                await addToMealPlan({ recipeId, date, servings });
-            }
-            selectedRecipeId = null;
-            servingsDialogOpen = false;
-            shoppingRevision++;
-            await loadPlan();
-        } catch {
-            servingsError = m["mealPlan.error.add"]();
-        } finally {
-            adding = false;
+        if (dragging && event.dataTransfer?.getData("text/plain") === String(dragging.id)) {
+            document.getElementById(`add-${date}`)?.focus({preventScroll: true});
+            planner.plan(dragging, date);
         }
-    }
-
-    async function handleRemove(entryId: number) {
-        try {
-            await removeFromMealPlan({ mealPlanId: entryId });
-            mealPlanEntries = mealPlanEntries.filter((e) => e.id !== entryId);
-            shoppingRevision++;
-        } catch (e: any) {
-            error = e.message ?? m["mealPlan.error.remove"]();
-        }
-    }
-
-    function handleDragStart(e: DragEvent, recipeId: number) {
-        e.dataTransfer?.setData("text/plain", String(recipeId));
-        e.dataTransfer!.effectAllowed = "copy";
-    }
-
-    async function openCalendarDialog() {
-        calendarDialogOpen = true;
-        if (calendarUrl || calendarLoading) return;
-
-        calendarLoading = true;
-        calendarError = null;
-        try {
-            const result = await getCalendarFeed().run();
-            calendarUrl = result.url;
-        } catch {
-            calendarError = m["mealPlan.calendar.error"]();
-        } finally {
-            calendarLoading = false;
-        }
-    }
-
-    async function copyCalendarUrl() {
-        if (!calendarUrl) return;
-        try {
-            await navigator.clipboard.writeText(calendarUrl);
-            calendarCopied = true;
-            toast.success(m["mealPlan.calendar.copied"]());
-            setTimeout(() => (calendarCopied = false), 2000);
-        } catch {
-            calendarError = m["mealPlan.calendar.copyError"]();
-        }
-    }
-
-    async function rotateCalendar() {
-        if (calendarRotating) return;
-
-        calendarRotating = true;
-        calendarError = null;
-        try {
-            const result = await rotateCalendarFeed();
-            calendarUrl = result.url;
-            calendarCopied = false;
-            toast.success(m["mealPlan.calendar.rotated"]());
-        } catch {
-            calendarError = m["mealPlan.calendar.error"]();
-        } finally {
-            calendarRotating = false;
-        }
+        hoveredDate = "";
+        dragging = null;
     }
 </script>
 
-{#snippet thumbnail(image: string, size: string)}
-    {#if image}
-        <img src={imageVariantUrl(image, "thumb")} alt="" class="{size} shrink-0 rounded-md object-cover"
-             decoding="async" loading="lazy"/>
-    {:else}
-        <span class="{size} grid shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-            <UtensilsCrossed class="size-4" aria-hidden="true"/>
-        </span>
-    {/if}
-{/snippet}
+<svelte:head>
+    <title>{m["mealPlan.title"]()} · Cookify</title>
+</svelte:head>
+<svelte:window onfocus={() => today = localDate(new Date())} onkeydown={handleEscape}/>
 
-<div class="mt-2 flex flex-col gap-5">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div class="space-y-1">
-            <h1 class="page-title">{m["mealPlan.title"]()}</h1>
-            <p class="text-sm text-muted-foreground">
-                {new Date(monday).toLocaleDateString(getLocale(), { month: "long", day: "numeric" })}
-                {" – "}
-                {new Date(monday.getTime() + 6 * 86400000).toLocaleDateString(getLocale(), { month: "long", day: "numeric", year: "numeric" })}
-            </p>
-        </div>
-    </div>
-
-    {#if error}
-        <div role="alert" class="bg-destructive/10 text-destructive px-4 py-3 rounded-lg flex items-center justify-between">
-            <span>{error}</span>
-            <button aria-label={m["actions.cancel"]()} class="flex size-11 shrink-0 items-center justify-center rounded transition hover:bg-destructive/10" onclick={() => (error = null)}><X class="size-4"/></button>
-        </div>
-    {/if}
-
-    <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="inline-flex items-center rounded-lg border border-border/70 bg-card p-0.5">
-            <Button aria-label={m["mealPlan.previousWeek"]()} class="size-9 rounded-md" size="icon" variant="ghost" onclick={prevWeek}>
-                <ChevronLeft class="size-4"/>
-            </Button>
-            <Button class="h-9 px-3 text-xs font-medium" size="sm" variant="ghost" onclick={goToCurrentWeek}>
+<div class="flex flex-col gap-4 sm:gap-5">
+    <header class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:gap-3">
+        <h1 class="page-title max-[18rem]:text-xl max-[14rem]:text-lg">{m["mealPlan.title"]()}</h1>
+        <CalendarDialog disabled={!ready}/>
+        <div class="col-span-full flex min-w-0 items-center gap-2 max-[20rem]:flex-col max-[20rem]:items-stretch md:col-span-1">
+            <div class="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-xl border bg-card p-0.5 sm:flex-initial sm:gap-3">
+                <Button
+                    aria-label={m["mealPlan.previousWeek"]()} class="size-11" size="icon" variant="ghost"
+                    disabled={!ready || addDays(monday, -7).getFullYear() < 1} onclick={() => changeWeek(-1)}
+                >
+                    <ChevronLeft class="size-5"/>
+                </Button>
+                <p class="min-w-0 text-center text-xs font-medium text-balance tabular-nums min-[23.4375rem]:text-sm" aria-live="polite" aria-atomic="true">{weekLabel}</p>
+                <Button
+                    aria-label={m["mealPlan.nextWeek"]()} class="size-11" size="icon" variant="ghost"
+                    disabled={!ready || addDays(monday, 7).getFullYear() >= 9999} onclick={() => changeWeek(1)}
+                >
+                    <ChevronRight class="size-5"/>
+                </Button>
+            </div>
+            <Button
+                class="h-11 shrink-0 whitespace-nowrap" size="sm" variant="outline"
+                disabled={!ready || (panel === "shopping" && days.some(day => day.date === today))} onclick={() => changeWeek(0)}
+            >
                 {m["mealPlan.today"]()}
             </Button>
-            <Button aria-label={m["mealPlan.nextWeek"]()} class="size-9 rounded-md" size="icon" variant="ghost" onclick={nextWeek}>
-                <ChevronRight class="size-4"/>
+        </div>
+
+        <div class="col-span-full flex min-w-0 gap-2 max-[17rem]:flex-col md:col-span-1">
+            <Button
+                id="toggle-recipes"
+                aria-controls={panel === "recipes" ? "recipe-picker" : undefined}
+                aria-expanded={desktop.current ? panel === "recipes" : undefined}
+                aria-haspopup={desktop.current ? undefined : "dialog"}
+                aria-label={panel === "recipes" && desktop.current ? m["mealPlan.closeRecipes"]() : m["mealPlan.addRecipes"]()}
+                class="h-auto min-h-11 min-w-0 flex-auto whitespace-normal max-sm:gap-1.5 max-sm:text-[0.8125rem] max-sm:has-[>svg]:px-2 lg:flex-none"
+                variant={panel ? "outline" : "default"}
+                disabled={loading || loadFailed}
+                onclick={event => toggleRecipes(event.currentTarget)}
+            >
+                {#if panel === "recipes" && desktop.current}
+                    <X class="size-4" aria-hidden="true"/>{m["mealPlan.closeRecipes"]()}
+                {:else}
+                    <Plus class="size-4" aria-hidden="true"/>
+                    <span class="min-[23.4375rem]:hidden">{m["mealPlan.shortAdd"]()}</span>
+                    <span class="hidden min-[23.4375rem]:inline">{m["mealPlan.addRecipes"]()}</span>
+                {/if}
+            </Button>
+            <Button
+                id="toggle-shopping"
+                disabled={!ready}
+                aria-controls={panel === "shopping" ? "shopping-list" : undefined}
+                aria-expanded={panel === "shopping"}
+                class="h-auto min-h-11 min-w-0 flex-auto whitespace-normal max-sm:gap-1.5 max-sm:text-[0.8125rem] max-sm:has-[>svg]:px-2 lg:flex-none"
+                variant={panel === "shopping" ? "default" : "outline"}
+                onclick={toggleShopping}
+            >
+                <ShoppingCart class="size-4" aria-hidden="true"/>
+                {m["mealPlan.shoppingList"]()}
             </Button>
         </div>
-        <div class="flex items-center gap-2">
-            <Button aria-expanded={sidebarOpen} aria-label={sidebarOpen ? m["mealPlan.closeRecipes"]() : m["mealPlan.addRecipes"]()} class="h-9" size="sm" variant={sidebarOpen ? "secondary" : "outline"} onclick={() => { sidebarOpen = !sidebarOpen; shoppingListOpen = false; }}>
-                <Search class="size-4 sm:mr-1.5"/>
-                <span class="hidden sm:inline">{sidebarOpen ? m["mealPlan.closeRecipes"]() : m["mealPlan.addRecipes"]()}</span>
-            </Button>
-            <Button aria-expanded={shoppingListOpen} aria-label={m["mealPlan.shoppingList"]()} class="h-9" size="sm" variant={shoppingListOpen ? "default" : "outline"} onclick={() => { shoppingListOpen = !shoppingListOpen; sidebarOpen = false; }}>
-                <ShoppingCart class="size-4 sm:mr-1.5"/>
-                <span class="hidden sm:inline">{m["mealPlan.shoppingList"]()}</span>
-            </Button>
-            <Button aria-label={m["mealPlan.calendar.button"]()} class="h-9" size="sm" variant="outline" onclick={openCalendarDialog}>
-                <CalendarPlus class="size-4 sm:mr-1.5"/>
-                <span class="hidden sm:inline">{m["mealPlan.calendar.button"]()}</span>
-            </Button>
+    </header>
+
+    <div class="flex items-start gap-5">
+        {#if desktop.current && panel === "recipes"}
+            <section id="recipe-picker" aria-label={m["mealPlan.selectRecipe"]()} class="sticky top-24 grid w-80 shrink-0 gap-3 rounded-2xl border bg-card p-4 xl:w-[22rem]">
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-base font-semibold">{m["mealPlan.selectRecipe"]()}</h2>
+                        <Button variant="ghost" size="icon" class="size-11" aria-label={m["actions.close"]()} onclick={closePanel}><X/></Button>
+                    </div>
+                    <p class="text-sm text-muted-foreground">{m["mealPlan.dragHint"]()}</p>
+                </div>
+                <RecipePicker
+                    bind:this={picker}
+                    userId={data.userId}
+                    onSelect={recipe => planner.plan(recipe)}
+                    onDrag={recipe => { dragging = recipe; hoveredDate = ""; }}
+                />
+            </section>
+        {/if}
+
+        <div class="@container/agenda min-w-0 flex-1 space-y-2 {panel === 'shopping' ? 'hidden lg:block' : ''}">
+            {#if loading}
+                <div role="status" class="flex items-center justify-center gap-2 py-20 text-sm text-muted-foreground">
+                    <Spinner aria-hidden="true"/>{m.loading()}
+                </div>
+            {:else if loadFailed}
+                <ErrorState message={m["mealPlan.error.load"]()} onRetry={() => loadPlan()}/>
+            {:else}
+                {#each days as {name, day, date, label} (date)}
+                    {@const meals = entries.filter(entry => entry.date === date)}
+                    {@const current = date === today}
+                    <section
+                        id={`day-${date}`}
+                        tabindex="-1"
+                        aria-label={label}
+                        class="relative grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 rounded-xl border px-2 py-1.5 transition-colors sm:min-h-[4.75rem] sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-3 sm:py-2 {current ? 'border-primary/50 bg-primary/5' : 'bg-card/60'} {hoveredDate === date ? 'ring-2 ring-primary' : ''}"
+                        ondragover={event => {
+                            if (!dragging) return;
+                            event.preventDefault();
+                            hoveredDate = date;
+                        }}
+                        ondragleave={event => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) hoveredDate = "";
+                        }}
+                        ondrop={event => drop(event, date)}
+                    >
+                        <h2 class="col-start-1 row-start-1 min-w-0 pl-1 text-sm font-semibold sm:border-r">
+                            <time datetime={date} aria-current={current ? "date" : undefined} class="flex items-center gap-2 sm:gap-3">
+                                <span class="grid size-8 shrink-0 max-[16rem]:size-[1.65rem] place-items-center rounded-full tabular-nums sm:size-10 sm:text-base {current ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}">{day}</span>
+                                <span class={current ? "text-primary" : ""}>{name}</span>
+                            </time>
+                        </h2>
+                        {#if meals.length}
+                            <ul class="col-span-full row-start-2 min-w-0 divide-y border-t sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:border-0">
+                                {#each meals as entry (entry.id)}
+                                    {@const recipe = entry.recipe}
+                                    {@const portions = m["recipe.common.servingsCount"]({count: entry.servings ?? recipe.servings})}
+                                    <li class="flex min-w-0 items-center gap-0.5 py-1 sm:gap-1">
+                                        <a
+                                            href={`/recipe/${recipe.id}${servingsQuery(entry.servings ?? undefined)}`}
+                                            class="group flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg py-1 transition-colors hover:bg-accent/60 sm:gap-3 sm:px-1"
+                                        >
+                                            <span class="size-11 shrink-0 overflow-hidden rounded-lg bg-muted max-[16rem]:hidden">
+                                                <RecipeImage image={recipe.image}/>
+                                            </span>
+                                            <span class="min-w-0">
+                                                <span id={`meal-${entry.id}`} class="block text-sm font-medium wrap-anywhere group-hover:text-primary">{recipe.title}</span>
+                                                <span class="mt-0.5 block text-xs wrap-anywhere text-muted-foreground @min-[44rem]/agenda:hidden">{portions}</span>
+                                                <span class="mt-0.5 hidden items-center gap-1 text-xs text-muted-foreground @min-[44rem]/agenda:flex">
+                                                    <Clock class="size-3.5" aria-hidden="true"/>{m["recipe.common.duration"]({count: recipe.cookingTime})}
+                                                </span>
+                                            </span>
+                                        </a>
+                                        <Button
+                                            aria-label={`${m["mealPlan.planServings"]()} · ${portions}`}
+                                            aria-describedby={`meal-${entry.id}`}
+                                            title={m["mealPlan.planServings"]()}
+                                            aria-haspopup="dialog"
+                                            variant="ghost"
+                                            size="icon"
+                                            class="size-11 text-muted-foreground @min-[44rem]/agenda:w-auto @min-[44rem]/agenda:px-3"
+                                            onclick={event => {
+                                                event.currentTarget.focus({preventScroll: true});
+                                                planner.plan(recipe, date, true);
+                                            }}
+                                        >
+                                            <Pencil class="size-4" aria-hidden="true"/>
+                                            <span class="hidden @min-[44rem]/agenda:inline">{portions}</span>
+                                        </Button>
+                                        <Button
+                                            aria-label={m["mealPlan.removeRecipe"]({title: recipe.title})}
+                                            title={m["mealPlan.removeRecipe"]({title: recipe.title})}
+                                            variant="ghost"
+                                            size="icon"
+                                            class="size-11 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                            disabled={removing !== null}
+                                            onclick={() => remove(entry)}
+                                        >
+                                            {#if removing === entry.id}<Spinner aria-label={m.loading()}/>{:else}<Trash2 class="size-4"/>{/if}
+                                        </Button>
+                                    </li>
+                                {/each}
+                            </ul>
+                        {/if}
+                        <button
+                            id={`add-${date}`}
+                            type="button"
+                            aria-label={m["mealPlan.addForDay"]({date: label})}
+                            title={m["mealPlan.addForDay"]({date: label})}
+                            aria-haspopup="dialog"
+                            class="row-start-1 flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg text-sm font-medium transition-colors hover:bg-primary/10 hover:text-primary {meals.length ? 'col-start-2 text-muted-foreground sm:col-start-3' : 'col-start-2 px-2 text-primary after:absolute after:inset-0 sm:col-end-4 sm:justify-start'}"
+                            onclick={event => {
+                                event.currentTarget.focus({preventScroll: true});
+                                planner.choose(date);
+                            }}
+                        >
+                            <Plus class="size-4 shrink-0" aria-hidden="true"/>
+                            {#if !meals.length}
+                                <span class="max-[19rem]:sr-only">{dragging ? m["mealPlan.dropHere"]() : m["mealPlan.shortAdd"]()}</span>
+                            {/if}
+                        </button>
+                    </section>
+                {/each}
+            {/if}
         </div>
+
+        {#if panel === "shopping"}
+            <ShoppingList weekStart={days[0].date} planRevision={shoppingRevision} onClose={closePanel}/>
+        {/if}
     </div>
 
-    {#if selectedRecipeId != null}
-        <div role="status" class="flex items-center justify-between gap-3 rounded-xl bg-primary/10 px-4 py-2 text-sm">
-            <p>{m["mealPlan.chooseDay"]({title: recipes.find(recipe => recipe.id === selectedRecipeId)?.title ?? ''})}</p>
-            <Button variant="ghost" size="icon" aria-label={m["actions.cancel"]()} onclick={() => selectedRecipeId = null}><X class="size-4"/></Button>
-        </div>
-    {/if}
-
-    {#if loading}
-        <div class="flex items-center justify-center py-20">
-            <Spinner/>
-        </div>
-    {:else}
-        <div class="flex flex-col gap-4 lg:flex-row">
-            {#if sidebarOpen}
-                <div class="flex w-full shrink-0 flex-col gap-3 rounded-xl border bg-card/50 p-4 lg:w-72">
-                    <div class="relative">
-                        <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"/>
-                        <Input
-                            aria-label={m["mealPlan.searchPlaceholder"]()}
-                            class="pl-9 {searchingRecipes ? 'pr-9' : ''}"
-                            placeholder={m["mealPlan.searchPlaceholder"]()}
-                            bind:value={recipeSearch}
-                        />
-                        {#if searchingRecipes}
-                            <Loader2 class="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground"/>
-                        {/if}
-                    </div>
-                    <div class="grid grid-cols-3 gap-1 rounded-lg border border-border/70 bg-background/60 p-1" role="group" aria-label={m["recipe.list.filter"]()}>
-                        <button
-                            type="button"
-                            aria-pressed={recipeScope === "all"}
-                            class="rounded-md px-2 py-1.5 text-xs font-medium transition-colors {recipeScope === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                            onclick={() => recipeScope = "all"}
-                        >
-                            {m["mealPlan.filter.all"]()}
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={recipeScope === "mine"}
-                            class="rounded-md px-2 py-1.5 text-xs font-medium transition-colors {recipeScope === 'mine' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                            onclick={() => recipeScope = "mine"}
-                        >
-                            {m["mealPlan.filter.mine"]()}
-                        </button>
-                        <button
-                            type="button"
-                            aria-pressed={recipeScope === "favorites"}
-                            class="rounded-md px-2 py-1.5 text-xs font-medium transition-colors {recipeScope === 'favorites' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                            onclick={() => recipeScope = "favorites"}
-                        >
-                            {m["mealPlan.filter.favorites"]()}
-                        </button>
-                    </div>
-                    <div class="flex-1 overflow-y-auto space-y-2 max-h-[60vh]">
-                        {#if filteredRecipes.length === 0}
-                            <p class="text-sm text-muted-foreground text-center py-8">{m["mealPlan.noRecipes"]()}</p>
-                        {:else}
-                            {#each filteredRecipes as recipe (recipe.id)}
-                                <button
-                                    class="flex w-full items-center gap-3 p-2 rounded-lg border bg-card hover:bg-accent/50 cursor-grab active:cursor-grabbing transition-colors text-left {selectedRecipeId === recipe.id ? 'ring-2 ring-primary' : ''}"
-                                    draggable="true"
-                                    aria-pressed={selectedRecipeId === recipe.id}
-                                    onclick={() => {
-                                        selectedRecipeId = selectedRecipeId === recipe.id ? null : recipe.id;
-                                        sidebarOpen = false;
-                                    }}
-                                    ondragstart={(e) => handleDragStart(e, recipe.id)}
-                                >
-                                    {@render thumbnail(recipe.image, "size-10")}
-                                    <div class="min-w-0 flex-1">
-                                        <p class="text-sm font-medium truncate">{recipe.title}</p>
-                                        <p class="text-xs text-muted-foreground flex items-center gap-1">
-                                            <Clock class="h-3 w-3"/>{recipe.cookingTime} min
-                                        </p>
-                                    </div>
-                                    {#if favoriteIds.has(recipe.id)}
-                                        <Heart class="size-3.5 shrink-0 text-primary" fill="currentColor" aria-hidden="true"/>
-                                    {/if}
-                                </button>
-                            {/each}
-                        {/if}
-                    </div>
-                </div>
-            {/if}
-
-            <div class="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
-                {#each weekDays as { name, date }}
-                    {@const dayEntries = entriesForDate(date)}
-                    {@const isToday = date === today}
-                    <div
-                        role="region"
-                        aria-label="{name} meal plan"
-                        class="flex min-h-[120px] flex-col rounded-xl border transition-colors sm:min-h-[300px] {isToday ? 'border-primary/40 bg-primary/5' : 'border-border/70 bg-card/30'} {dayEntries.length > 0 ? 'bg-primary/5' : ''} {selectedRecipeId != null ? 'border-primary/50 ring-1 ring-primary/30' : ''}"
-                        ondragover={(e) => e.preventDefault()}
-                        ondrop={(e) => handleDrop(e, date)}
-                    >
-                        <div class="border-b border-border/60 px-3 py-2 sm:py-2.5">
-                            <div class="flex items-baseline justify-between gap-2">
-                                <p class="text-[11px] font-semibold uppercase tracking-wide {isToday ? 'text-primary' : 'text-muted-foreground'}">{name.slice(0, 3)}</p>
-                                <p class="text-sm font-semibold tabular-nums {isToday ? 'text-primary' : ''}">
-                                    {new Date(date + "T00:00:00").getDate()}
-                                </p>
-                            </div>
-                            {#if selectedRecipeId != null}
-                                <button
-                                    type="button"
-                                    disabled={adding}
-                                    class="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-md bg-primary/15 text-sm font-medium text-primary transition hover:bg-primary/25"
-                                    onclick={() => planRecipe(selectedRecipeId!, date)}
-                                >
-                                    <Plus class="size-3"/>
-                                    {m["mealPlan.addHere"]()}
-                                </button>
-                            {/if}
-                        </div>
-
-                        <div class="flex-1 space-y-2 overflow-y-auto p-1.5 sm:p-2">
-                            {#if dayEntries.length === 0}
-                                <div class="flex h-full min-h-16 items-center justify-center px-2 text-center text-sm text-muted-foreground">
-                                    <span class="sm:hidden">{m["mealPlan.tapToPlan"]()}</span><span class="hidden sm:inline">{m["mealPlan.dropHere"]()}</span>
-                                </div>
-                            {:else}
-                                {#each dayEntries as entry (entry.id)}
-                                    <div class="group flex flex-col gap-1.5 rounded-lg border border-border/60 bg-card p-2 transition-colors hover:border-border">
-                                        <a class="flex min-w-0 items-start gap-2" href={`/recipe/${entry.recipe.id}${servingsQuery(entry.servings ?? undefined)}`}>
-                                            {@render thumbnail(entry.recipe.image, "size-9 sm:size-10")}
-                                            <div class="min-w-0 flex-1">
-                                                <p class="line-clamp-2 text-xs font-medium leading-snug sm:text-[13px]">{entry.recipe.title}</p>
-                                                <p class="truncate text-[11px] text-muted-foreground">
-                                                    {m["recipe.common.servingsCount"]({count: entry.servings ?? entry.recipe.servings})}
-                                                </p>
-                                            </div>
-                                        </a>
-                                        <div class="flex items-center justify-end gap-0.5 border-t border-border/40 pt-1">
-                                            <button
-                                                type="button"
-                                                aria-label={m["mealPlan.planServings"]()}
-                                                class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-accent hover:text-foreground"
-                                                onclick={() => planRecipe(entry.recipeId, entry.date)}
-                                            >
-                                                <Pencil class="size-3.5"/>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                aria-label={m["actions.delete"]()}
-                                                class="flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
-                                                onclick={() => handleRemove(entry.id)}
-                                            >
-                                                <Trash2 class="size-3.5"/>
-                                            </button>
-                                        </div>
-                                    </div>
-                                {/each}
-                            {/if}
-                        </div>
-                    </div>
-                {/each}
-            </div>
-
-            {#if shoppingListOpen}
-                <ShoppingList
-                    weekStart={weekDays[0].date}
-                    planRevision={shoppingRevision}
-                    onClose={() => shoppingListOpen = false}
-                />
-            {/if}
-        </div>
-    {/if}
-
-    <Dialog.Root bind:open={servingsDialogOpen} onOpenChange={(open) => { if (!open) servingsError = null; }}>
-        <Dialog.Content>
-            <Dialog.Header>
-                <Dialog.Title>{m["mealPlan.planServings"]()}</Dialog.Title>
-                <Dialog.Description>{plannedMeal?.title}</Dialog.Description>
-            </Dialog.Header>
-            <form class="space-y-4" onsubmit={savePlannedMeal}>
-                <div class="grid gap-2">
-                    <Label for="planned-servings">{m["recipe.form.details.servingsLabel"]()}</Label>
-                    <Input id="planned-servings" aria-label={m["mealPlan.planServings"]()} type="number" bind:value={servingsInput}
-                           required min={1} max={MAX_SERVINGS} step={1}/>
-                </div>
-                {#if servingsError}
-                    <p role="alert" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{servingsError}</p>
-                {/if}
-                <Dialog.Footer>
-                    <Dialog.Close class={buttonVariants({variant: "outline"})}>{m["actions.cancel"]()}</Dialog.Close>
-                    <Button type="submit" disabled={adding}>
-                        {#if adding}<Spinner/>{:else}{m["actions.save"]()}{/if}
-                    </Button>
-                </Dialog.Footer>
-            </form>
-        </Dialog.Content>
-    </Dialog.Root>
-
-    <Dialog.Root bind:open={calendarDialogOpen}>
-        <Dialog.Content>
-            <Dialog.Header>
-                <Dialog.Title>{m["mealPlan.calendar.title"]()}</Dialog.Title>
-                <Dialog.Description>{m["mealPlan.calendar.description"]()}</Dialog.Description>
-            </Dialog.Header>
-
-            {#if calendarError}
-                <p role="alert" class="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{calendarError}</p>
-            {/if}
-
-            {#if calendarLoading}
-                <div class="flex items-center justify-center py-10">
-                    <Spinner/>
-                </div>
-            {:else if calendarUrl}
-                <div class="flex gap-2">
-                    <Input aria-label={m["mealPlan.calendar.linkLabel"]()} class="font-mono text-xs" readonly value={calendarUrl}/>
-                    <Button aria-label={m["mealPlan.calendar.copy"]()} class="h-10 shrink-0" onclick={copyCalendarUrl} size="icon" variant="outline">
-                        {#if calendarCopied}
-                            <Check class="size-4"/>
-                        {:else}
-                            <Copy class="size-4"/>
-                        {/if}
-                    </Button>
-                </div>
-
-                <div class="space-y-2 text-sm text-muted-foreground">
-                    <p class="font-medium text-foreground">{m["mealPlan.calendar.howToTitle"]()}</p>
-                    <ol class="list-decimal space-y-1 pl-5">
-                        <li>{m["mealPlan.calendar.step1"]()}</li>
-                        <li>{m["mealPlan.calendar.step2"]()}</li>
-                        <li>{m["mealPlan.calendar.step3"]()}</li>
-                    </ol>
-                    <p>{m["mealPlan.calendar.security"]()}</p>
-                </div>
-
-                <Dialog.Footer class="items-center justify-between sm:justify-between">
-                    <Button class="text-muted-foreground" disabled={calendarRotating} onclick={rotateCalendar} size="sm" variant="ghost">
-                        <RefreshCw class="size-4 {calendarRotating ? 'animate-spin' : ''}"/>
-                        {m["mealPlan.calendar.rotate"]()}
-                    </Button>
-                    <Dialog.Close class={buttonVariants({ size: "sm", variant: "outline" })}>
-                        {m["actions.close"]()}
-                    </Dialog.Close>
-                </Dialog.Footer>
-            {/if}
-        </Dialog.Content>
-    </Dialog.Root>
+    <PlanDialog bind:this={planner} userId={data.userId} {entries} {days} {today} {weekLabel} onSaved={planChanged}/>
 </div>
