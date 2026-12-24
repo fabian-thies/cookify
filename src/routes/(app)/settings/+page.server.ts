@@ -119,6 +119,11 @@ export const actions = {
 
             return {success: true};
         } catch (e) {
+            const cause = (e as {cause?: {code?: string; constraint_name?: string}})?.cause;
+            if (cause?.code === "23505") {
+                if (cause.constraint_name === "user_username_unique") return fail(409, {usernameInUse: true});
+                if (cause.constraint_name === "user_email_unique") return fail(409, {emailInUse: true});
+            }
             console.error("Failed to save profile:", e);
             return fail(500, {internalError: true});
         }

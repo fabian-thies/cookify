@@ -1,416 +1,312 @@
 <script lang="ts">
-    import {untrack} from "svelte";
+    import {onMount, tick, untrack} from "svelte";
     import {enhance} from "$app/forms";
-    import {goto} from "$app/navigation";
-    import {Button, buttonVariants} from "$lib/components/ui/button/index.js";
-    import {Label} from "$lib/components/ui/label/index.js";
-    import {Input} from "$lib/components/ui/input/index.js";
-    import {m} from "$lib/paraglide/messages";
-    import * as Card from "$lib/components/ui/card/index.js";
-    import * as Avatar from "$lib/components/ui/avatar/index.js";
-    import * as Separator from "$lib/components/ui/separator/index.js";
-    import * as Dialog from "$lib/components/ui/dialog/index.js";
-    import type {PublicUser} from "$lib/server/db/schema";
-    import {Camera, Eye, EyeOff, Languages, Lock, Trash2} from "lucide-svelte";
-    import SelectComponent from "$lib/components/ui/select/SelectComponent.svelte";
-    import {imageVariantUrl} from "$lib/images";
-    import {MIN_PASSWORD_LENGTH} from "$lib/utils";
+    import {beforeNavigate, invalidateAll} from "$app/navigation";
+    import type {SubmitFunction} from "@sveltejs/kit";
     import {toast} from "svelte-sonner";
+    import {Camera, Check, ChevronDown, LockKeyhole, UserRound, X} from "lucide-svelte";
+    import {m} from "$lib/paraglide/messages";
+    import {setLocale} from "$lib/paraglide/runtime.js";
+    import {Button} from "$lib/components/ui/button";
+    import {Label} from "$lib/components/ui/label";
+    import {Input} from "$lib/components/ui/input";
+    import {Spinner} from "$lib/components/ui/spinner";
+    import * as Avatar from "$lib/components/ui/avatar";
+    import SelectComponent from "$lib/components/ui/select/SelectComponent.svelte";
+    import PasswordField from "$lib/components/PasswordField.svelte";
+    import type {PublicUser} from "$lib/server/db/schema";
+    import {imageVariantUrl} from "$lib/images";
+    import {MIN_PASSWORD_LENGTH, validateUsername, validateEmail, validatePassword} from "$lib/utils";
 
-    const {user, passwordResetKey = 0}: { user: PublicUser, passwordResetKey?: number } = $props();
+    const {user, deleted}: {user: PublicUser; deleted: boolean} = $props();
 
-    let fileInput: HTMLInputElement;
-    let selectedFile = $state<File | null>(null);
-    let showCurrentPassword = $state(false);
-    let showPassword = $state(false);
-    let showPasswordConfirm = $state(false);
-    let showDeletePassword = $state(false);
-
-    let previewUrl = $state<string | null>(null);
-    $effect(() => {
-        const url = selectedFile ? URL.createObjectURL(selectedFile) : null;
-        previewUrl = url;
-        return () => { if (url) URL.revokeObjectURL(url); };
-    });
-
-    function handleAvatarChange(event: Event) {
-        const files = (event.target as HTMLInputElement).files;
-        selectedFile = files?.[0] ?? null;
-    }
-
-    function openAvatarPicker() {
-        fileInput?.click();
-    }
-
-    let email = $state(untrack(() => user.email));
-    $effect(() => {
-        email = user.email;
-    });
-
-    let currentPassword = $state('');
-    let password = $state('');
-    let passwordConfirm = $state('');
-
-    $effect(() => {
-        if (passwordResetKey > 0) {
-            currentPassword = '';
-            password = '';
-            passwordConfirm = '';
-            showCurrentPassword = false;
-            showPassword = false;
-            showPasswordConfirm = false;
-        }
-    });
-
-    let isChangingEmail = $derived(email !== user.email);
-    let isChangingPassword = $derived(password.length > 0);
-    let requiresCurrentPassword = $derived(isChangingEmail || isChangingPassword);
-
-    let passwordsMatch = $derived(password === passwordConfirm && password.length > 0);
-    let passwordStrength = $derived(() => {
-        if (password.length === 0) return 'none';
-        if (password.length < MIN_PASSWORD_LENGTH) return 'weak';
-        if (password.length < 14) return 'medium';
-        return 'strong';
-    });
-
-    let selectedLanguage = $state(untrack(() => user.language || 'en'));
-    $effect(() => {
-        selectedLanguage = user.language || 'en';
-    });
-
-    let confirmDeleteOpen = $state(false);
-    let deleteConfirmInput = $state('');
-    let deletePassword = $state('');
-    let canDelete = $derived(deleteConfirmInput === user.username && deletePassword.length > 0);
-
-    $effect(() => {
-        if (!confirmDeleteOpen) {
-            deleteConfirmInput = '';
-            deletePassword = '';
-            showDeletePassword = false;
-        }
-    });
-
-    // TODO: Combine with db schema enum
     const languageOptions = [
-        {value: 'en', label: m['settings.profile.languages.en']()},
-        {value: 'de', label: m['settings.profile.languages.de']()},
-        {value: 'es', label: m['settings.profile.languages.es']()}
+        {value: "de", label: "Deutsch"},
+        {value: "en", label: "English"},
+        {value: "es", label: "Español"}
     ];
+
+    let username = $state(untrack(() => user.username));
+    let email = $state(untrack(() => user.email));
+    let language = $state<string>(untrack(() => user.language || "en"));
+    let fileInput: HTMLInputElement;
+    let selectedFile = $state<File>();
+    let preview = $state<string>();
+    let passwordOpen = $state(false);
+    let currentPassword = $state("");
+    let password = $state("");
+    let confirm = $state("");
+    let ready = $state(false);
+    let busy = $state(false);
+    let failure = $state<{target: string; message: string}>();
+
+    onMount(() => { ready = true; });
+
+    const changingEmail = $derived(email !== user.email);
+    const changingPassword = $derived(!!password || !!confirm);
+    const dirty = $derived(changingEmail || changingPassword || !!selectedFile
+        || username !== user.username || language !== (user.language || "en"));
+    const mismatch = $derived(!!confirm && password !== confirm);
+
+    $effect(() => {
+        if (!selectedFile) return;
+        const url = URL.createObjectURL(selectedFile);
+        preview = url;
+        return () => URL.revokeObjectURL(url);
+    });
+
+    function selectPhoto() {
+        const file = fileInput.files?.[0];
+        failure = undefined;
+        if (!file) return;
+        if (file.size === 0 || file.size > 15 * 1024 * 1024) {
+            clearPhoto();
+            void showError("avatar-button", m["settings.profile.avatarInvalid"]());
+            return;
+        }
+        selectedFile = file;
+    }
+
+    function clearPhoto() {
+        selectedFile = undefined;
+        preview = undefined;
+        fileInput.value = "";
+        failure = undefined;
+    }
+
+    function reset() {
+        username = user.username;
+        email = user.email;
+        language = user.language || "en";
+        currentPassword = password = confirm = "";
+        passwordOpen = false;
+        clearPhoto();
+    }
+
+    async function discard() {
+        // The discard button disappears. Return keyboard focus to the first
+        // edited field without opening a software keyboard on a touch device.
+        const target = selectedFile ? "avatar-button" : username !== user.username ? "username"
+            : language !== (user.language || "en") ? "language" : changingEmail ? "email" : "password-toggle";
+        const keyboard = document.activeElement?.matches(":focus-visible");
+        reset();
+        await tick();
+        if (keyboard) document.getElementById(target)?.focus();
+    }
+
+    function togglePassword() {
+        passwordOpen = !passwordOpen;
+        if (!passwordOpen) {
+            password = confirm = "";
+            if (!changingEmail) currentPassword = "";
+            failure = undefined;
+        }
+    }
+
+    async function showError(target: string, message: string) {
+        failure = {target, message};
+        await tick();
+        document.getElementById(target)?.focus();
+    }
+
+    const save: SubmitFunction = ({cancel}) => {
+        if (busy || !dirty) return cancel();
+        if (!validateUsername(username)) {
+            cancel();
+            return void showError("username", m["login.usernameHint"]());
+        }
+        if (!validateEmail(email)) {
+            cancel();
+            return void showError("email", m["form.emailInvalid"]());
+        }
+        if ((changingEmail || changingPassword) && !currentPassword) {
+            cancel();
+            return void showError("currentPassword", m["settings.profile.currentPasswordRequired"]());
+        }
+        if (changingPassword && !validatePassword(password)) {
+            cancel();
+            return void showError("password", m["form.passwordLength"]({length: MIN_PASSWORD_LENGTH}));
+        }
+        if (password !== confirm) {
+            cancel();
+            return void showError("passwordConfirm", m["form.passwordMismatch"]());
+        }
+        const previousLanguage = user.language;
+        busy = true;
+        failure = undefined;
+        return async ({result, update}) => {
+            try {
+                if (result.type === "redirect") return await update();
+                if (result.type === "success") {
+                    await invalidateAll();
+                    reset();
+                    if (user.language && user.language !== previousLanguage) {
+                        // invalidateAll may already have updated the locale cookie. Refresh
+                        // the layout and document language even if Paraglide sees no change.
+                        await setLocale(user.language, {reload: false});
+                        window.location.reload();
+                        return;
+                    }
+                    toast.success(m["settings.profile.saved"]());
+                    return;
+                }
+                const data = result.type === "failure" ? result.data : undefined;
+                if (data?.currentPasswordInvalid) return showError("currentPassword", m["settings.profile.currentPasswordInvalid"]());
+                if (data?.currentPasswordRequired) return showError("currentPassword", m["settings.profile.currentPasswordRequired"]());
+                if (data?.usernameInUse) return showError("username", m["form.usernameInUse"]());
+                if (data?.emailInUse) return showError("email", m["form.emailInUse"]());
+                if (data?.avatarInvalid) return showError("avatar-button", m["settings.profile.avatarInvalid"]());
+                if (data?.avatarUploadFailed) return showError("avatar-button", m["settings.profile.avatarUploadFailed"]());
+                return showError("save-profile", m["settings.profile.error"]());
+            } finally {
+                busy = false;
+            }
+        };
+    };
+
+    beforeNavigate(({cancel, willUnload}) => {
+        if (!willUnload && dirty && !deleted && !window.confirm(m["settings.profile.unsaved"]())) cancel();
+    });
+
+    function beforeUnload(event: BeforeUnloadEvent) {
+        if (!dirty || deleted) return;
+        event.preventDefault();
+        event.returnValue = "";
+    }
 </script>
 
-<Card.Root class="w-full">
-    <Card.Header>
-        <Card.Title>{m["settings.profile.title"]()}</Card.Title>
-        <Card.Description>{m["settings.profile.description"]()}</Card.Description>
-    </Card.Header>
-    <Card.Content>
-        <div class="flex flex-col gap-6">
-            <div class="flex items-center gap-4">
-                <button aria-controls="avatar"
-                        aria-label={m["settings.profile.changeAvatar"]()}
-                        class="inline-flex rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background" onclick={openAvatarPicker}
-                        type="button">
-                        <Avatar.Root class="cursor-pointer size-16 sm:size-20">
-                            <Avatar.Image decoding="async" loading="lazy" src={previewUrl ?? imageVariantUrl(user.avatar, "thumb")}/>
-                            <Avatar.Fallback class="text-lg">{user.username.slice(0, 2).toUpperCase()}</Avatar.Fallback>
-                        </Avatar.Root>
-                </button>
-                <input accept="image/*" bind:this={fileInput} class="sr-only" id="avatar" name="avatar" onchange={handleAvatarChange}
-                       type="file"/>
-                <Button aria-controls="avatar" class="flex items-center gap-2" onclick={openAvatarPicker} type="button"
-                        variant="outline">
-                    <Camera size={16}/>
-                    {m["settings.profile.changeAvatar"]()}
+<svelte:window onbeforeunload={beforeUnload}/>
+
+{#snippet fieldError(target: string)}
+    {#if failure?.target === target}
+        <p role="alert" id={target + "-error"} class="text-sm leading-relaxed text-destructive">{failure.message}</p>
+    {/if}
+{/snippet}
+
+<form
+    id="settings-form" aria-busy={!ready || busy} novalidate action="?/save" method="POST" enctype="multipart/form-data"
+    class="grid min-w-0 grid-cols-1 gap-5 rounded-2xl border bg-card p-4 sm:gap-6 sm:p-6"
+    use:enhance={save} oninput={() => failure = undefined}
+>
+    <h2 class="section-title flex items-center gap-2.5">
+        <UserRound class="size-5 shrink-0 text-primary" aria-hidden="true"/>{m["settings.profile.title"]()}
+    </h2>
+
+    <div class="space-y-2">
+        <div class="flex items-center gap-3 sm:gap-5">
+            <Avatar.Root class="size-14 shrink-0 ring-1 ring-border sm:size-20" aria-hidden="true">
+                {#if preview || user.avatar}
+                    <Avatar.Image alt="" src={preview ?? imageVariantUrl(user.avatar, "thumb")}/>
+                {/if}
+                <Avatar.Fallback class="text-lg font-medium text-primary">{username.slice(0, 2).toUpperCase()}</Avatar.Fallback>
+            </Avatar.Root>
+            <input id="avatar" type="file" accept="image/*,.heic,.heif" name="avatar" aria-label={m["settings.profile.changeAvatar"]()}
+                   bind:this={fileInput} hidden onchange={selectPhoto}/>
+            <div class="min-w-0 space-y-1.5">
+                <Button id="avatar-button" aria-controls="avatar" aria-describedby={failure?.target === "avatar-button" ? "avatar-button-error" : "avatar-hint"}
+                        disabled={!ready || busy} variant="outline" onclick={() => fileInput.click()}>
+                    <Camera aria-hidden="true"/>{m["settings.profile.changeAvatar"]()}
+                </Button>
+                <p id="avatar-hint" class="text-xs leading-relaxed text-muted-foreground">{m["settings.profile.avatarHint"]()}</p>
+            </div>
+        </div>
+        {#if selectedFile}
+            <div class="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 text-sm">
+                <span class="min-w-0 truncate" title={selectedFile.name}>{selectedFile.name}</span>
+                <Button variant="ghost" size="icon" class="size-11" disabled={!ready || busy} onclick={clearPhoto} aria-label={m["settings.profile.removeSelection"]()}>
+                    <X aria-hidden="true"/>
                 </Button>
             </div>
+        {/if}
+        {@render fieldError("avatar-button")}
+    </div>
 
-            <div class="flex w-full flex-col gap-1.5">
-                <Label for="username">{m["settings.profile.username"]()}</Label>
-                <Input autocapitalize="none" id="username" maxlength={31} minlength={3} name="username"
-                       pattern="[a-zA-Z0-9_-]+" placeholder={m["settings.profile.usernamePlaceholder"]()}
-                       required spellcheck={false} type="text" value={user.username}/>
+    <div class="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5">
+        <div class="space-y-2">
+            <Label for="username">{m["settings.profile.username"]()}</Label>
+            <Input autocapitalize="none" autocomplete="username" id="username" maxlength={31} minlength={3}
+                   name="username" bind:value={username} required readonly={!ready || busy} spellcheck={false} class="h-11"
+                   aria-invalid={failure?.target === "username"} aria-describedby={failure?.target === "username" ? "username-error" : undefined}/>
+            {@render fieldError("username")}
+        </div>
+        <div class="space-y-2">
+            <Label for="language">{m["settings.profile.language"]()}</Label>
+            <SelectComponent bind:value={language} name="language" options={languageOptions}
+                             class="w-full data-[size=default]:min-h-11" disabled={!ready || busy} required/>
+        </div>
+        <div class="space-y-2 sm:col-span-2">
+            <Label for="email">{m["settings.profile.email"]()}</Label>
+            <Input id="email" name="email" autocomplete="email" bind:value={email} required readonly={!ready || busy} type="email"
+                   spellcheck={false} class="h-11" aria-invalid={failure?.target === "email"}
+                   aria-describedby={failure?.target === "email" ? "email-error" : undefined}/>
+            {@render fieldError("email")}
+        </div>
+    </div>
+
+    <div class="grid min-w-0 grid-cols-1 gap-4 border-t pt-4">
+        <button type="button" class="flex min-h-11 items-center gap-2.5 rounded-lg text-left text-sm font-medium hover:text-primary"
+                id="password-toggle" aria-expanded={passwordOpen} aria-controls="new-password-fields" onclick={togglePassword} disabled={!ready || busy}>
+            <LockKeyhole class="size-[1.125rem] shrink-0 text-primary" aria-hidden="true"/>
+            {m["settings.profile.changePassword"]()}
+            <ChevronDown class="ml-auto size-5 shrink-0 transition-transform {passwordOpen ? 'rotate-180' : ''}" aria-hidden="true"/>
+        </button>
+        {#if passwordOpen || changingEmail}
+            <div class="space-y-2">
+                <Label for="currentPassword">{m["settings.profile.currentPassword"]()}</Label>
+                <PasswordField id="currentPassword" name="currentPassword" bind:value={currentPassword}
+                               aria-invalid={failure?.target === "currentPassword"}
+                               aria-describedby={failure?.target === "currentPassword" ? "currentPassword-error" : "current-hint"}
+                               autocomplete="current-password" readonly={!ready || busy} required={changingEmail || changingPassword}/>
+                {@render fieldError("currentPassword")}
+                <p class="text-xs leading-relaxed text-muted-foreground" id="current-hint">{m["settings.profile.currentPasswordHint"]()}</p>
             </div>
-
-            <div class="flex w-full flex-col gap-1.5">
-                <Label for="email">{m["settings.profile.email"]()}</Label>
-                <Input bind:value={email} id="email" name="email" placeholder={m["settings.profile.emailPlaceholder"]()} required
-                       type="email"/>
-            </div>
-
-            <Separator.Root class="my-2"/>
-
-            <div class="space-y-4">
-                <div class="flex items-center gap-2 mb-4">
-                    <Languages class="text-muted-foreground" size={16}/>
-                    <h3 class="text-sm font-medium">{m["settings.profile.language"]()}</h3>
-                </div>
-                <div class="grid gap-4 md:grid-cols-2">
-                    <div class="flex w-full flex-col gap-1.5">
-                        <Label for="language">{m["settings.profile.selectLanguage"]()}</Label>
-                        <SelectComponent
-                                bind:value={selectedLanguage}
-                                name="language"
-                                options={languageOptions}
-                                placeholder={m["settings.profile.selectLanguage"]()}
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <Separator.Root class="my-2"/>
-
-            <div class="space-y-4">
-                <div class="flex items-center gap-2 mb-4">
-                    <Lock class="text-muted-foreground" size={16}/>
-                    <h3 class="text-sm font-medium">{m["settings.profile.changePassword"]()}</h3>
-                </div>
-                <div class="flex w-full flex-col gap-1.5">
-                    <Label class="flex items-center gap-1" for="currentPassword">
-                        {m["settings.profile.currentPassword"]()}
-                        {#if requiresCurrentPassword}
-                            <span aria-hidden="true" class="text-destructive">*</span>
-                        {/if}
-                    </Label>
-                    <div class="relative md:max-w-[calc(50%-0.5rem)]">
-                        <Input
-                                autocomplete="current-password"
-                                bind:value={currentPassword}
-                                class="pr-10 {requiresCurrentPassword && currentPassword.length === 0 ? 'border-amber-500/70' : ''}"
-                                id="currentPassword"
-                                name="currentPassword"
-                                placeholder={m["settings.profile.currentPasswordPlaceholder"]()}
-                                required={requiresCurrentPassword}
-                                type={showCurrentPassword ? "text" : "password"}
-                        />
-                        <Button aria-label={showCurrentPassword ? m["login.hidePassword"]() : m["login.showPassword"]()} aria-pressed={showCurrentPassword} class="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent" onclick={() => showCurrentPassword = !showCurrentPassword} size="sm"
-                                type="button"
-                                variant="ghost">
-                            {#if showCurrentPassword}
-                                <EyeOff size={16} class="text-muted-foreground"/>
-                            {:else}
-                                <Eye size={16} class="text-muted-foreground"/>
-                            {/if}
-                        </Button>
-                    </div>
-                    <p class="text-xs text-muted-foreground">
-                        {m["settings.profile.currentPasswordHint"]()}
-                    </p>
-                </div>
-                <div class="grid gap-4 md:grid-cols-2">
-                    <div class="flex w-full flex-col gap-1.5">
+        {/if}
+        <div id="new-password-fields" hidden={!passwordOpen}>
+            {#if passwordOpen}
+                <div class="grid min-w-0 grid-cols-1 items-start gap-4 sm:grid-cols-2 sm:gap-5">
+                    <div class="space-y-2">
                         <Label for="password">{m["settings.profile.newPassword"]()}</Label>
-                        <div class="relative">
-                            <Input
-                                    bind:value={password}
-                                    class="pr-10"
-                                    id="password"
-                                    autocomplete="new-password"
-                                    maxlength={255}
-                                    minlength={MIN_PASSWORD_LENGTH}
-                                    name="password"
-                                    placeholder={m["settings.profile.newPasswordPlaceholder"]()}
-                                    type={showPassword ? "text" : "password"}
-                            />
-                            <Button aria-label={showPassword ? m["login.hidePassword"]() : m["login.showPassword"]()} aria-pressed={showPassword} class="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent" onclick={() => showPassword = !showPassword} size="sm"
-                                    type="button"
-                                    variant="ghost">
-                                {#if showPassword}
-                                    <EyeOff size={16} class="text-muted-foreground"/>
-                                {:else}
-                                    <Eye size={16} class="text-muted-foreground"/>
-                                {/if}
-                            </Button>
-                        </div>
-                        {#if password.length > 0}
-                            <div class="flex gap-1 mt-1">
-                                <div class="h-1 w-full rounded bg-muted">
-                                    <div class="h-full rounded transition-all duration-300 {passwordStrength() === 'weak' ? 'w-1/3 bg-red-500' : passwordStrength() === 'medium' ? 'w-2/3 bg-yellow-500' : passwordStrength() === 'strong' ? 'w-full bg-green-500' : 'w-0'}"></div>
-                                </div>
-                            </div>
-                            <p class="text-xs text-muted-foreground">
-                                {#if passwordStrength() === 'weak'}
-                                    {m["settings.profile.passwordStrength.weak"]()}
-                                {:else if passwordStrength() === 'medium'}
-                                    {m["settings.profile.passwordStrength.medium"]()}
-                                {:else if passwordStrength() === 'strong'}
-                                    {m["settings.profile.passwordStrength.strong"]()}
-                                {/if}
+                        <PasswordField id="password" name="password" bind:value={password} autocomplete="new-password"
+                                       required={!!confirm} readonly={!ready || busy} minlength={MIN_PASSWORD_LENGTH}
+                                       aria-invalid={failure?.target === "password"}
+                                       aria-describedby={failure?.target === "password" ? "password-error" : "password-length"}/>
+                        {@render fieldError("password")}
+                        {#if failure?.target !== "password"}
+                        <p class="flex items-center gap-1 text-xs leading-relaxed text-muted-foreground" id="password-length">
+                            {#if password.length >= MIN_PASSWORD_LENGTH}
+                                <Check class="size-4 text-primary" aria-hidden="true"/>{m["settings.profile.passwordOk"]()}
+                            {:else}
+                                {m["form.passwordLength"]({length: MIN_PASSWORD_LENGTH})}
+                            {/if}
+                        </p>
+                        {/if}
+                    </div>
+                    <div class="space-y-2">
+                        <Label for="passwordConfirm">{m["settings.profile.confirmPassword"]()}</Label>
+                        <PasswordField id="passwordConfirm" name="passwordConfirm" bind:value={confirm} autocomplete="new-password"
+                                       required={!!password} readonly={!ready || busy} minlength={MIN_PASSWORD_LENGTH}
+                                       aria-invalid={mismatch || failure?.target === "passwordConfirm"}
+                                       aria-describedby={failure?.target === "passwordConfirm" ? "passwordConfirm-error" : confirm ? "confirm-match" : undefined}/>
+                        {@render fieldError("passwordConfirm")}
+                        {#if confirm && failure?.target !== "passwordConfirm"}
+                            <p id="confirm-match" class="text-xs leading-relaxed {mismatch ? 'text-destructive' : 'text-muted-foreground'}">
+                                {mismatch ? m["form.passwordMismatch"]() : m["settings.profile.match"]()}
                             </p>
                         {/if}
                     </div>
-
-                    <div class="flex w-full flex-col gap-1.5">
-                        <Label class="flex items-center gap-2" for="passwordConfirm">
-                            {m["settings.profile.confirmPassword"]()}
-                            {#if password.length > 0 && passwordConfirm.length > 0}
-                                {#if passwordsMatch}
-                                    <span class="text-green-600 text-xs">{m["settings.profile.match"]()}</span>
-                                {:else}
-                                    <span class="text-red-600 text-xs">{m["settings.profile.mismatch"]()}</span>
-                                {/if}
-                            {/if}
-                        </Label>
-                        <div class="relative">
-                            <Input
-                                    bind:value={passwordConfirm}
-                                    class="pr-10 {passwordConfirm.length > 0 && !passwordsMatch ? 'border-red-500' : ''}"
-                                    id="passwordConfirm"
-                                    maxlength={255}
-                                    name="passwordConfirm"
-                                    placeholder={m["settings.profile.confirmPasswordPlaceholder"]()}
-                                    type={showPasswordConfirm ? "text" : "password"}
-                            />
-                            <Button aria-label={showPasswordConfirm ? m["login.hidePassword"]() : m["login.showPassword"]()} aria-pressed={showPasswordConfirm} class="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent" onclick={() => showPasswordConfirm = !showPasswordConfirm} size="sm"
-                                    type="button"
-                                    variant="ghost">
-                                {#if showPasswordConfirm}
-                                    <EyeOff size={16} class="text-muted-foreground"/>
-                                {:else}
-                                    <Eye size={16} class="text-muted-foreground"/>
-                                {/if}
-                            </Button>
-                        </div>
-                    </div>
                 </div>
-            </div>
-
-            <Separator.Root class="my-2"/>
-
-            <div class="rounded-lg border border-destructive/50 bg-destructive/5 p-4">
-                <div class="space-y-3">
-                    <div class="flex items-center gap-2">
-                        <Trash2 class="text-destructive" size={16}/>
-                        <h3 class="text-sm font-medium text-destructive">
-                            {m["settings.profile.delete.title"]()}
-                        </h3>
-                    </div>
-                    <p class="text-sm text-muted-foreground">
-                        {m["settings.profile.delete.description"]()}
-                    </p>
-                    <Dialog.Root bind:open={confirmDeleteOpen}>
-                        <Dialog.Trigger>
-                            {#snippet child({ props })}
-                                <Button
-                                        {...props}
-                                        class="w-fit"
-                                        type="button"
-                                variant="destructive"
-                                >
-                                {m["settings.profile.delete.cta"]()}
-                                </Button>
-                            {/snippet}
-                        </Dialog.Trigger>
-                        <Dialog.Content class="sm:max-w-md">
-                            <form
-                                    action="?/delete"
-                                    class="space-y-4"
-                                    method="POST"
-                                    use:enhance={() => {
-                                        return async ({ result }) => {
-                                            if (result.type === 'redirect') {
-                                                return goto(result.location, { replaceState: true });
-                                            }
-
-                                            if (result.type === 'failure') {
-                                                const failureData = result.data as {
-                                                    currentPasswordRequired?: boolean;
-                                                    currentPasswordInvalid?: boolean;
-                                                } | undefined;
-                                                if (failureData?.currentPasswordRequired) {
-                                                    toast.error(m["settings.profile.currentPasswordRequired"]());
-                                                    return;
-                                                }
-                                                if (failureData?.currentPasswordInvalid) {
-                                                    toast.error(m["settings.profile.currentPasswordInvalid"]());
-                                                    return;
-                                                }
-                                            }
-
-                                            toast.error(m["settings.profile.error"]());
-                                        };
-                                    }}>
-                                <Dialog.Header>
-                                    <Dialog.Title>{m["settings.profile.delete.confirmTitle"]()}</Dialog.Title>
-                                    <Dialog.Description class="space-y-1">
-                                        <p>{m["settings.profile.delete.confirmDescription"]()}</p>
-                                    </Dialog.Description>
-                                </Dialog.Header>
-                                <div class="space-y-4 mt-3">
-                                    <div class="flex w-full flex-col gap-1.5">
-                                        <Label for="delete-confirm">
-                                            <div class="flex flex-col gap-2">
-                                                {m["settings.profile.delete.confirmLabel"]()}
-                                                <p class="text-xs text-muted-foreground">
-                                                    {m["settings.profile.delete.typeToConfirm"]({username: user.username})}
-                                                </p>
-                                            </div>
-                                        </Label>
-                                        <Input
-                                                autocomplete="off"
-                                                bind:value={deleteConfirmInput}
-                                                id="delete-confirm"
-                                                placeholder={m["settings.profile.delete.confirmPlaceholder"]({username: user.username})}
-                                                type="text"
-                                        />
-                                    </div>
-                                    <div class="flex w-full flex-col gap-1.5">
-                                        <Label for="delete-current-password">
-                                            {m["settings.profile.currentPassword"]()}
-                                        </Label>
-                                        <div class="relative">
-                                            <Input
-                                                    autocomplete="current-password"
-                                                    bind:value={deletePassword}
-                                                    class="pr-10"
-                                                    id="delete-current-password"
-                                                    name="currentPassword"
-                                                    placeholder={m["settings.profile.currentPasswordPlaceholder"]()}
-                                                    required
-                                                    type={showDeletePassword ? "text" : "password"}
-                                            />
-                                            <Button
-                                                    aria-label={showDeletePassword ? m["login.hidePassword"]() : m["login.showPassword"]()}
-                                                    aria-pressed={showDeletePassword}
-                                                    class="absolute right-0 top-0 h-full px-3 py-2 hover:bg-transparent"
-                                                    onclick={() => showDeletePassword = !showDeletePassword}
-                                                    size="sm"
-                                                    type="button"
-                                                    variant="ghost">
-                                                {#if showDeletePassword}
-                                                    <EyeOff size={16} class="text-muted-foreground"/>
-                                                {:else}
-                                                    <Eye size={16} class="text-muted-foreground"/>
-                                                {/if}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </div>
-                                <Dialog.Footer class="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-                                    <Dialog.Close class={buttonVariants({variant: "outline"})} type="button">
-                                        {m["actions.cancel"]()}
-                                    </Dialog.Close>
-                                    <Button
-                                            aria-disabled={!canDelete}
-                                            disabled={!canDelete}
-                                            type="submit"
-                                            variant="destructive">
-                                        {m["settings.profile.delete.cta"]()}
-                                    </Button>
-                                </Dialog.Footer>
-                            </form>
-                        </Dialog.Content>
-                    </Dialog.Root>
-                </div>
-            </div>
+            {/if}
         </div>
-    </Card.Content>
-    <Card.Footer class="flex-col items-start gap-2">
-        <Button
-                disabled={(isChangingPassword && (!passwordsMatch || password.length < MIN_PASSWORD_LENGTH)) || (requiresCurrentPassword && currentPassword.length === 0)}
-                type="submit">
+    </div>
+
+    {@render fieldError("save-profile")}
+    <div class="flex flex-col-reverse gap-2 border-t pt-4 sm:flex-row sm:justify-end">
+        {#if dirty}
+            <Button variant="ghost" disabled={!ready || busy} onclick={discard}>{m["settings.profile.reset"]()}</Button>
+        {/if}
+        <Button type="submit" id="save-profile" class="min-h-11" disabled={!ready || busy || !dirty} aria-busy={busy}>
+            {#if busy}<Spinner aria-hidden="true"/>{/if}
             {m["settings.profile.save"]()}
         </Button>
-    </Card.Footer>
-</Card.Root>
+    </div>
+</form>

@@ -76,6 +76,41 @@ test('filter drafts can be cancelled, applied, reloaded and removed on a narrow 
     await expectPageFits(page);
 });
 
+test('settings expose localized errors, keep edits after cancelled navigation and reset cleanly', async ({page}) => {
+    await page.goto('/settings');
+    const username = page.getByRole('textbox', {name: 'Username', exact: true});
+    const save = page.getByRole('button', {name: 'Save profile'});
+    await expect(username).toBeEditable();
+    const original = await username.inputValue();
+    await expect(save).toBeDisabled();
+    await username.fill('?');
+    await expect(username).toHaveValue('?');
+    await save.click();
+    await expect(username).toBeFocused();
+    await expect(username).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByRole('alert')).toContainText('3');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.getByRole('navigation').getByRole('link', {name: 'Recipes'}).tap();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(username).toHaveValue('?');
+    await page.getByRole('button', {name: 'Discard changes'}).tap();
+    await expect(username).toHaveValue(original);
+    await expect(save).toBeDisabled();
+    const changePassword = page.getByRole('button', {name: 'Change password'});
+    await changePassword.tap();
+    await expect(changePassword).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('#password').fill('short');
+    await save.tap();
+    await expect(page.locator('#currentPassword')).toBeFocused();
+    await page.locator('#currentPassword').fill('example');
+    await save.tap();
+    await expect(page.locator('#password')).toBeFocused();
+    await expect(page.getByRole('alert')).toContainText('At least 10 characters');
+    await page.getByRole('button', {name: 'Discard changes'}).tap();
+    await expect(page.locator('#currentPassword')).toHaveCount(0);
+    await expectPageFits(page);
+});
+
 test('a new collection supports retry, membership changes and safe deletion', async ({page}) => {
     test.skip(!process.env.PLAYWRIGHT_TEST_RECIPE_ID, 'Requires at least one test recipe');
     const name = 'Test collection ' + Date.now();
@@ -150,6 +185,28 @@ test('Back returns to the selected recipe in a filtered list', async ({page}) =>
     await expect(page.locator('main a[data-list-item]')).toHaveCount(count);
     await expect(card).toBeFocused();
     await expect(card).toBeInViewport({ratio: 0.99});
+});
+
+test('download errors remain visible next to the selected format above mobile navigation', async ({page}) => {
+    await page.route('**/settings/export/cookbook.*', route => route.abort());
+    await page.goto('/settings');
+    await expect(page.getByRole('button', {name: /^Profile · /})).toBeEnabled();
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({width, height});
+        for (const format of ['PDF', 'ZIP']) {
+            const link = page.getByRole('link', {name: 'Download as ' + format});
+            await link.tap();
+            const error = page.getByRole('alert');
+            await expect(error).toContainText('Download failed');
+            await expect(link).toHaveAttribute('aria-disabled', 'false');
+            await expect.poll(() => error.evaluate(element => {
+                const {left, width, top, bottom} = element.getBoundingClientRect();
+                return [top + 2, bottom - 2].every(y =>
+                    element.contains(document.elementFromPoint(left + width / 2, y)));
+            })).toBe(true);
+            await expect(link).toBeInViewport({ratio: 0.99});
+        }
+    }
 });
 
 test('install offers stay out of forms and respect dismissal after navigation', async ({page}) => {

@@ -1,31 +1,66 @@
 <script lang="ts">
-    import {FileArchive, FileText} from 'lucide-svelte';
-    import * as Card from '$lib/components/ui/card';
-    import {Button} from '$lib/components/ui/button';
-    import {m} from '$lib/paraglide/messages';
+    import {onDestroy} from "svelte";
+    import {BookOpen, FileArchive, FileText} from "lucide-svelte";
+    import {buttonVariants} from "$lib/components/ui/button";
+    import {Spinner} from "$lib/components/ui/spinner";
+    import {downloadFile} from "$lib/download";
+    import {revealNotice} from "$lib/reveal-notice";
+    import {m} from "$lib/paraglide/messages";
+
+    const formats = [
+        {extension: "pdf", icon: FileText, label: m["settings.export.pdf"], hint: m["settings.export.pdfHint"]},
+        {extension: "zip", icon: FileArchive, label: m["settings.export.zip"], hint: m["settings.export.zipHint"]}
+    ];
+
+    let active = $state("");
+    let status = $state<"busy" | "failed" | "completed">();
+    const controller = new AbortController();
+    onDestroy(() => controller.abort());
+
+    async function download(event: MouseEvent, extension: string) {
+        if (status === "busy") return event.preventDefault();
+        if (event.ctrlKey || event.shiftKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        active = extension;
+        status = "busy";
+        try {
+            await downloadFile("/settings/export/cookbook." + extension, "cookify." + extension, controller.signal);
+            status = "completed";
+        } catch {
+            status = "failed";
+        }
+    }
 </script>
 
-<Card.Root class="w-full">
-    <Card.Header>
-        <Card.Title>{m['settings.export.title']()}</Card.Title>
-        <Card.Description>{m['settings.export.description']()}</Card.Description>
-    </Card.Header>
-    <Card.Content>
-        <div class="flex flex-col gap-4">
-            <div class="flex flex-wrap gap-2">
-                <Button download href="/settings/export/cookbook.pdf">
-                    <FileText class="size-4"/>
-                    {m['settings.export.pdf']()}
-                </Button>
-                <Button download href="/settings/export/cookbook.zip" variant="outline">
-                    <FileArchive class="size-4"/>
-                    {m['settings.export.zip']()}
-                </Button>
-            </div>
-            <div class="space-y-1 text-sm text-muted-foreground">
-                <p>{m['settings.export.pdfHint']()}</p>
-                <p>{m['settings.export.zipHint']()}</p>
-            </div>
+<section class="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border bg-card p-4 sm:p-6">
+    <h2 class="section-title flex items-center gap-2.5">
+        <BookOpen class="size-5 shrink-0 text-primary" aria-hidden="true"/>
+        {m["settings.export.title"]()}
+    </h2>
+    <p class="text-sm leading-relaxed text-muted-foreground">{m["settings.export.description"]()}</p>
+    {#each formats as format}
+        {@const selected = active === format.extension}
+        <div class="space-y-2">
+            <a class={buttonVariants({variant: "outline", class: "w-full min-h-11"})}
+               aria-busy={selected && status === "busy"} aria-disabled={status === "busy"}
+               aria-describedby={"export-" + format.extension}
+               href={"/settings/export/cookbook." + format.extension} download
+               onclick={event => download(event, format.extension)}>
+                {#if selected && status === "busy"}
+                    <Spinner aria-hidden="true"/>
+                {:else}
+                    <format.icon class="size-4 shrink-0 text-primary" aria-hidden="true"/>
+                {/if}
+                {format.label()}
+            </a>
+            <p class="text-xs leading-relaxed text-muted-foreground" id={"export-" + format.extension}>{format.hint()}</p>
+            {#if selected && status === "failed"}
+                <p role="alert" {@attach revealNotice} class="text-sm text-destructive">{m["settings.export.failed"]()}</p>
+            {:else if selected}
+                <p role="status" {@attach revealNotice} class="text-sm text-muted-foreground">
+                    {status === "busy" ? m["settings.export.busy"]() : m["settings.export.success"]()}
+                </p>
+            {/if}
         </div>
-    </Card.Content>
-</Card.Root>
+    {/each}
+</section>
