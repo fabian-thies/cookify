@@ -190,7 +190,7 @@
         "choosePhoto": "Elegir foto",
         "changePhoto": "Cambiar foto",
         "photoUpload": "Subir",
-        "photoLink": "Enlace de imagen",
+        "photoLink": "Enlace",
         "photoLoading": "Cargando imagen …",
         "photoReady": "Imagen lista. Se guardará con la receta.",
         "photoUrlHint": "Pega un enlace directo a una imagen. La vista previa se carga automáticamente (máx. 15 MB).",

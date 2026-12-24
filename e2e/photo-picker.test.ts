@@ -25,8 +25,11 @@ for (const width of [390, 1280]) {
         const input = page.locator('#picture');
         await expect(input).toHaveAccessibleName('Foto auswählen');
         await expect.poll(() => input.evaluate((el: HTMLInputElement) => el.validity.valueMissing)).toBe(true);
-        await input.focus();
+        // Arm file chooser interception before focus. Otherwise a fast Enter
+        // can open the native picker before Playwright starts listening.
         const chooser = page.waitForEvent('filechooser');
+        await input.focus();
+        await expect(input).toBeFocused();
         await page.keyboard.press('Enter');
         await (await chooser).setFiles({name: 'Rezeptfoto.png', mimeType: 'image/png', buffer: png});
         await expect(page.getByRole('img')).toBeVisible();
