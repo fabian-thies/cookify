@@ -1,363 +1,289 @@
 <script lang="ts">
-    import {remainingSeconds} from "$lib/timer";
-    import {scaleIngredientQuantity} from "$lib/servings";
-    import {m} from "$lib/paraglide/messages";
-    import type {OfflineRecipe} from "$lib/offline-recipes";
+    import {Check, ChefHat, ChevronDown, ChevronLeft, ChevronRight, ListChecks, RotateCcw, Timer, WifiOff, X} from "lucide-svelte";
+    import {replaceState} from "$app/navigation";
+    import {page} from "$app/state";
+    import {onMount, tick} from "svelte";
+    import {MediaQuery} from "svelte/reactivity";
     import * as Dialog from "$lib/components/ui/dialog";
-    import {Button} from "$lib/components/ui/button/index.js";
-    import {
-        ChefHat,
-        ChevronLeft,
-        ChevronRight,
-        Clock,
-        ListChecks,
-        Pause,
-        Play,
-        RotateCcw,
-        Timer,
-        X
-    } from "lucide-svelte";
-    import {onMount} from "svelte";
-    import {toast} from "svelte-sonner";
+    import {Button, buttonVariants} from "$lib/components/ui/button";
+    import {m} from "$lib/paraglide/messages";
+    import {getLocale} from "$lib/paraglide/runtime";
+    import type {OfflineRecipe} from "$lib/offline-recipes";
+    import CookTimers from "./CookTimers.svelte";
+    import Ingredients from "./Ingredients.svelte";
 
-    const {recipe, servings, exitCookMode, markCooked}: {
+    let {recipe, servings = $bindable(), exitCookMode, markCooked, offline = false}: {
         recipe: Pick<OfflineRecipe, "title" | "ingredients" | "steps" | "servings">;
         servings?: number;
         exitCookMode: () => void;
         markCooked?: () => void;
+        offline?: boolean;
     } = $props();
+
     let currentStep = $state(0);
     let showIngredients = $state(false);
-    let customMinutes = $state(5);
+    let stepView: HTMLDivElement;
+    let viewportHeight = $state(0);
+    let contentHeight = $state(0);
+    const compact = new MediaQuery("(max-height: 23rem)");
+    let showSteps = $state(false);
+    let stepDialog = $state<HTMLDivElement | null>(null);
+    let timers: CookTimers;
+    const steps = $derived(recipe.steps);
+    const total = $derived(steps.length);
+    const finished = $derived(total > 0 && currentStep >= total);
+    const useStepDialog = $derived(total > 5 || (total > 1 && compact.current));
+    const stepMinutes = $derived(extractMinutes(steps[currentStep]?.step));
+    const numbers = new Intl.NumberFormat(getLocale());
 
-    interface TimerData {
-        id: number;
-        remainingSeconds: number;
-        totalSeconds: number;
-        isRunning: boolean;
-        label: string;
-        deadline: number;
+    function rememberServings(open: boolean) {
+        if (open || !servings) return;
+        // A shallow URL update preserves running timers, the active step and the serving count on reload.
+        const url = new URL(page.url);
+        url.searchParams.set("servings", String(servings));
+        replaceState(url, page.state);
     }
 
-    let timers = $state<TimerData[]>([]);
-    let timerIdCounter = $state(0);
-
-
-    let steps = $derived(recipe.steps);
-    let totalSteps = $derived(steps.length);
-    let ingredients = $derived(recipe.ingredients);
-    const desiredServings = $derived(servings ?? recipe.servings);
-    let isFinished = $derived(totalSteps > 0 && currentStep >= totalSteps);
-
-    let wakeLock: WakeLockSentinel | null = null;
-
-    async function requestWakeLock() {
-        try {
-            if ('wakeLock' in navigator && (!wakeLock || wakeLock.released)) {
-                wakeLock = await navigator.wakeLock.request('screen');
-            }
-        } catch (e) {
-        }
-    }
-
-    async function releaseWakeLock() {
-        if (wakeLock) {
-            await wakeLock.release();
-            wakeLock = null;
-        }
+    function extractMinutes(text?: string) {
+        const match = text?.match(/(?<![\d.,/])(\d+(?:[.,]\d+)?)\s*min(?:ute(?:s|n)?|utos?)?\b/i);
+        const minutes = Number(match?.[1].replace(",", "."));
+        return minutes >= 0.1 && minutes <= 999 ? minutes : null;
     }
 
     onMount(() => {
-        requestWakeLock();
-        const interval = setInterval(updateTimers, 250);
-        const onVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                updateTimers();
-                requestWakeLock();
+        let lock: WakeLockSentinel | undefined;
+        let mounted = true;
+        async function stayAwake() {
+            if (!("wakeLock" in navigator) || document.hidden || (lock && !lock.released)) return;
+            try {
+                lock = await navigator.wakeLock.request("screen");
+                if (!mounted) await lock.release();
+            } catch {
+                // Screen wake lock is optional and may be denied in low-power mode.
             }
-        };
-        document.addEventListener('visibilitychange', onVisibilityChange);
+        }
+        void stayAwake();
+        document.addEventListener("visibilitychange", stayAwake);
         return () => {
-            releaseWakeLock();
-            clearInterval(interval);
-            document.removeEventListener('visibilitychange', onVisibilityChange);
+            mounted = false;
+            document.removeEventListener("visibilitychange", stayAwake);
+            void lock?.release();
         };
     });
 
-    function nextStep() {
-        if (currentStep < totalSteps - 1) {
-            currentStep++;
-        } else if (totalSteps > 0) {
-            currentStep = totalSteps;
-            markCooked?.();
-        }
-    }
-
-    function prevStep() {
-        if (currentStep > 0) {
-            currentStep--;
-        }
-    }
-
-    function goToStep(index: number) {
+    async function goToStep(index: number) {
+        if (index < 0 || index > total || index === currentStep) return;
         currentStep = index;
+        if (finished) markCooked?.();
+        await tick();
+        if (stepView) stepView.scrollTop = 0;
     }
 
-    function finishTimer(label: string) {
-        toast.success(`${m["recipe.cookMode.timerDone"]()} · ${label}`);
-        navigator.vibrate?.([200, 100, 200]);
-    }
-
-    function updateTimers() {
-        const now = Date.now();
-        timers = timers.map(timer => {
-            if (!timer.isRunning) return timer;
-            const seconds = remainingSeconds(timer.deadline, now);
-            if (seconds === timer.remainingSeconds) return timer;
-            if (seconds === 0) finishTimer(timer.label);
-            return {...timer, remainingSeconds: seconds, isRunning: seconds > 0};
-        });
-    }
-
-    function startTimer(minutes: number, label?: string) {
-        if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 999) return;
-        const seconds = Math.round(minutes * 60);
-        timers = [...timers, {
-            id: timerIdCounter++,
-            remainingSeconds: seconds,
-            totalSeconds: seconds,
-            isRunning: true,
-            label: label || `${minutes} min`,
-            deadline: Date.now() + seconds * 1000
-        }];
-    }
-
-    function toggleTimer(timerId: number) {
-        updateTimers();
-        timers = timers.map(timer => {
-            if (timer.id !== timerId || timer.remainingSeconds <= 0) return timer;
-            return {
-                ...timer,
-                isRunning: !timer.isRunning,
-                deadline: Date.now() + timer.remainingSeconds * 1000
-            };
-        });
-    }
-
-    function resetTimer(timerId: number) {
-        timers = timers.filter(timer => timer.id !== timerId);
-    }
-
-    function formatTime(seconds: number): string {
-        const m = Math.floor(seconds / 60);
-        const s = seconds % 60;
-        return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-    }
-    function extractTimeFromStep(stepText: string): number | null {
-        const match = stepText.match(/(\d+)\s*(min|minute|minuten|min\.)\b/i);
-        if (match) {
-            return parseInt(match[1]);
+    function onKeydown(event: KeyboardEvent) {
+        if (showIngredients || showSteps || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+            event.shiftKey || event.repeat || event.target instanceof HTMLInputElement) return;
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            void goToStep(currentStep + (event.key === "ArrowRight" ? 1 : -1));
         }
-        return null;
     }
 </script>
 
-<div class="fixed inset-0 z-50 flex h-dvh flex-col bg-background">
-    <div class="flex items-center justify-between gap-2 border-b border-border bg-card/80 px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-sm sm:px-4 sm:py-3">
-        <div class="flex min-w-0 items-center gap-2 sm:gap-3">
-            <ChefHat class="h-5 w-5 shrink-0 text-primary sm:h-6 sm:w-6"/>
-            <h1 class="truncate text-base font-bold sm:text-lg">{recipe.title}</h1>
+<svelte:window onkeydown={onKeydown}/>
+
+<div class="cook-screen fixed inset-x-0 z-50 grid grid-cols-1 grid-rows-[auto_minmax(9rem,1fr)_auto] overflow-y-auto bg-background">
+    <div class="safe-insets border-b bg-card">
+        <div class="flex items-center justify-between gap-2 px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-5">
+            <div class="flex min-w-0 items-center gap-2 sm:gap-3">
+                <ChefHat class="size-5 shrink-0 text-primary sm:size-6"/>
+                <h1 class="truncate text-base font-semibold sm:text-lg" title={recipe.title}>{recipe.title}</h1>
+                {#if offline}
+                    <span title={m["offline.title"]()} class="text-muted-foreground">
+                        <WifiOff class="size-4"/>
+                        <span class="sr-only">{m["offline.title"]()}</span>
+                    </span>
+                {/if}
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5">
+                <Dialog.Root bind:open={showIngredients} onOpenChange={rememberServings}>
+                    <Dialog.Trigger aria-label={m["recipe.cookMode.ingredients"]()} title={m["recipe.cookMode.ingredients"]()}
+                                    class={buttonVariants({variant: "ghost", size: "icon", class: "size-11 sm:w-auto sm:px-3"})}>
+                        <ListChecks class="size-5 sm:size-4"/>
+                        <span class="hidden sm:inline">{m["recipe.cookMode.ingredients"]()}</span>
+                    </Dialog.Trigger>
+                    <Dialog.Content>
+                        <Ingredients inDialog ingredients={recipe.ingredients} servings={recipe.servings} bind:desiredServings={servings}/>
+                    </Dialog.Content>
+                </Dialog.Root>
+                <Button aria-label={m["recipe.cookMode.exit"]()} title={m["recipe.cookMode.exit"]()}
+                        variant="outline" size="icon" class="size-11 sm:w-auto sm:px-3" onclick={exitCookMode}>
+                    <X class="size-5 sm:size-4"/>
+                    <span class="hidden sm:inline">{m["recipe.cookMode.exit"]()}</span>
+                </Button>
+            </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-            <Dialog.Root bind:open={showIngredients}>
-                <Dialog.Trigger>
-                    {#snippet child({props})}
-                        <Button {...props} aria-label={m["recipe.cookMode.ingredients"]()} variant="ghost" size="sm" class="px-2 sm:px-3">
-                            <ListChecks class="size-4"/>
-                            <span class="hidden sm:inline">{m["recipe.cookMode.ingredients"]()}</span>
-                        </Button>
-                    {/snippet}
-                </Dialog.Trigger>
-                <Dialog.Content>
-                    <Dialog.Header>
-                        <Dialog.Title>{m["recipe.cookMode.ingredients"]()}</Dialog.Title>
-                        <Dialog.Description>{m["recipe.common.forServings"]({count: desiredServings})}</Dialog.Description>
-                    </Dialog.Header>
-                <ul class="divide-y divide-border/50">
-                    {#each ingredients as ing}
-                        <li class="flex items-start gap-3 py-2.5">
-                            <span class="min-w-16 text-sm font-semibold tabular-nums text-primary">
-                                {[scaleIngredientQuantity(ing.quantity, recipe.servings, desiredServings), ing.unit].filter(Boolean).join(' ')}
-                            </span>
-                            <span class="text-sm leading-relaxed">{ing.name}</span>
-                        </li>
-                    {/each}
-                </ul>
-                </Dialog.Content>
-            </Dialog.Root>
-            <Button aria-label={m["recipe.cookMode.exit"]()} variant="outline" size="sm" class="px-2 sm:px-3" onclick={exitCookMode}>
-                <X class="h-4 w-4 sm:mr-1.5"/>
-                <span class="hidden sm:inline">{m["recipe.cookMode.exit"]()}</span>
-            </Button>
+        <div class="h-1 w-full bg-border">
+            <div class="h-full rounded-r-full bg-primary motion-safe:transition-[width] motion-safe:duration-300"
+                 style:width={`${total ? (Math.min(currentStep + 1, total) / total) * 100 : 0}%`}></div>
         </div>
     </div>
-    <div class="h-0.5 w-full bg-border">
-        <div
-            class="h-full rounded-r-full bg-primary transition-all duration-500 ease-out"
-            style="width: {totalSteps > 0 ? ((isFinished ? totalSteps : currentStep + 1) / totalSteps) * 100 : 0}%"
-        ></div>
-    </div>
-    <div class="relative flex flex-1 overflow-hidden">
-        <div class="flex flex-1 flex-col items-center overflow-y-auto px-4 py-4 sm:px-8 sm:py-6">
-            {#if isFinished}
-                <div class="my-auto animate-fade-in text-center">
-                    <div class="mx-auto mb-6 flex size-20 items-center justify-center rounded-full bg-primary/10">
-                        <ChefHat class="size-10 text-primary"/>
-                    </div>
-                    <h2 class="mb-2 text-3xl font-semibold tracking-tight sm:text-4xl">{m["recipe.cookMode.finish"]()}</h2>
-                    <p class="mb-8 text-muted-foreground">{recipe.title}</p>
-                    <div class="flex flex-col items-center gap-2 sm:flex-row sm:justify-center">
-                        <Button size="lg" onclick={() => currentStep = 0}>
+
+    <div class="cook-workspace safe-insets grid min-h-0 grid-cols-1 grid-rows-[minmax(0,1fr)_auto]">
+        <div class="flex min-h-0 min-w-0 flex-col items-center px-4 sm:px-6">
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex (Only overflowing instructions enter the tab order for keyboard scrolling.) -->
+            <div bind:this={stepView} bind:clientHeight={viewportHeight}
+                 class="flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain focus-visible:-outline-offset-2"
+                 tabindex={contentHeight > viewportHeight ? 0 : undefined} role="region"
+                 aria-label={m["recipe.view.preparation.title"]()} aria-live="polite" aria-atomic="true">
+                {#if finished}
+                    <div bind:clientHeight={contentHeight} class="my-auto w-full max-w-xl shrink-0 py-3 text-center">
+                        <ChefHat class="mx-auto mb-2 size-10 text-primary"/>
+                        <h2 class="mb-1 text-2xl font-semibold tracking-tight sm:text-3xl">{m["recipe.cookMode.finish"]()}</h2>
+                        <p class="mb-4 wrap-anywhere text-muted-foreground">{recipe.title}</p>
+                        <Button variant="outline" class="h-11" onclick={() => goToStep(0)}>
                             <RotateCcw class="size-4"/>
                             {m["recipe.cookMode.restart"]()}
                         </Button>
-                        <Button size="lg" variant="outline" onclick={exitCookMode}>
-                            {m["recipe.cookMode.exit"]()}
-                        </Button>
                     </div>
-                </div>
-            {:else if totalSteps > 0}
-                <div class="my-auto w-full max-w-2xl animate-fade-in">
-                    <div class="mb-6 text-center">
-                        <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                            {m["recipe.cookMode.step"]({current: currentStep + 1, total: totalSteps})}
-                        </span>
-                    </div>
-                    <div class="mb-8 flex items-start gap-4 sm:gap-6">
-                        <div class="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-semibold tabular-nums text-primary-foreground sm:size-14 sm:text-xl">
-                            {currentStep + 1}
-                        </div>
-                        <p class="pt-1 text-xl font-medium leading-relaxed sm:pt-2.5 sm:text-2xl md:text-3xl">
+                {:else if total}
+                    {@const stepTitle = m["recipe.cookMode.step"]({current: currentStep + 1, total})}
+                    <div bind:clientHeight={contentHeight} class="step-content my-auto w-full max-w-2xl shrink-0 py-3 sm:py-5">
+                        <h2 class="mb-3 text-center text-sm font-medium text-muted-foreground sm:mb-5">
+                            {#if useStepDialog}
+                                <Dialog.Root bind:open={showSteps}>
+                                    <Dialog.Trigger class={buttonVariants({variant: "secondary", class: "h-11 rounded-full"})}>
+                                        {stepTitle}
+                                        <ChevronDown class="size-4"/>
+                                    </Dialog.Trigger>
+                                    <Dialog.Content bind:ref={stepDialog} onOpenAutoFocus={event => {
+                                        const current = stepDialog?.querySelector<HTMLButtonElement>('[aria-current="step"]');
+                                        if (current) {
+                                            event.preventDefault();
+                                            current.focus();
+                                        }
+                                    }}>
+                                        <Dialog.Header>
+                                            <Dialog.Title>{m["recipe.view.preparation.title"]()}</Dialog.Title>
+                                            <Dialog.Description>{stepTitle}</Dialog.Description>
+                                        </Dialog.Header>
+                                        <ol class="divide-y divide-border/60">
+                                            {#each steps as step, i}
+                                                <li>
+                                                    <button type="button" aria-current={i === currentStep ? "step" : undefined}
+                                                            class="flex min-h-12 w-full cursor-pointer items-start gap-3 rounded-lg px-2 py-3 text-left hover:bg-accent aria-[current=step]:bg-primary/10"
+                                                            onclick={() => { showSteps = false; void goToStep(i); }}>
+                                                        <span class="mt-0.5 min-w-5 shrink-0 text-sm font-semibold tabular-nums text-primary">
+                                                            <span class="sr-only">{m["recipe.cookMode.step"]({current: i + 1, total})}</span>
+                                                            <span aria-hidden="true">{i + 1}</span>
+                                                        </span>
+                                                        <span class="line-clamp-2 min-w-0 text-sm leading-relaxed wrap-anywhere">{step.step}</span>
+                                                    </button>
+                                                </li>
+                                            {/each}
+                                        </ol>
+                                    </Dialog.Content>
+                                </Dialog.Root>
+                            {:else}
+                                {stepTitle}
+                            {/if}
+                        </h2>
+                        <p class="step-text text-xl font-medium leading-relaxed whitespace-pre-line wrap-anywhere sm:text-2xl md:text-3xl">
                             {steps[currentStep].step}
                         </p>
+                        {#if stepMinutes}
+                            {@const minutes = stepMinutes}
+                            <div class="mt-4 flex justify-center">
+                                <Button variant="secondary" class="h-auto min-h-11 max-w-full shrink whitespace-normal"
+                                        onclick={() => timers.startTimer(minutes, m["recipe.cookMode.stepLabel"]({number: currentStep + 1}))}>
+                                    <Timer class="size-4"/>
+                                    {m["recipe.cookMode.startStepTimer"]({minutes: numbers.format(minutes)})}
+                                </Button>
+                            </div>
+                        {/if}
                     </div>
-                    {#if extractTimeFromStep(steps[currentStep].step)}
-                        {@const stepMinutes = extractTimeFromStep(steps[currentStep].step)!}
-                        <div class="mb-4 flex justify-center">
-                            <Button
-                                size="lg"
-                                variant="secondary"
-                                onclick={() => startTimer(stepMinutes, m["recipe.cookMode.stepLabel"]({number: currentStep + 1}))}
-                            >
-                                <Timer class="size-4"/>
-                                {m["recipe.cookMode.startStepTimer"]({minutes: stepMinutes})}
-                            </Button>
-                        </div>
-                    {/if}
-                </div>
-            {:else}
-                <div class="text-center text-muted-foreground">
-                    {m["recipe.cookMode.noSteps"]()}
-                </div>
-            {/if}
-            {#if totalSteps > 1 && !isFinished}
-                <div class="mt-4 flex flex-wrap justify-center">
+                {:else}
+                    <p class="my-auto text-center text-muted-foreground">{m["recipe.cookMode.noSteps"]()}</p>
+                {/if}
+            </div>
+            {#if total > 1 && !useStepDialog && !finished}
+                <div class="flex max-w-full shrink-0 gap-1 py-1"
+                     role="group" aria-label={m["recipe.view.preparation.title"]()}>
                     {#each steps as _, i}
-                        <button
-                            aria-label={m["recipe.cookMode.step"]({current: i + 1, total: totalSteps})}
-                            aria-current={i === currentStep ? "step" : undefined}
-                            class="flex size-11 items-center justify-center rounded-full"
-                            onclick={() => goToStep(i)}
-                        >
-                            <span class="block size-1.5 rounded-full transition-all {i === currentStep ? 'scale-150 bg-primary' : i < currentStep ? 'bg-primary/40' : 'bg-muted-foreground/40'}"></span>
+                        <button type="button" aria-label={m["recipe.cookMode.step"]({current: i + 1, total})}
+                                aria-current={i === currentStep ? "step" : undefined}
+                                class="group grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:-outline-offset-2"
+                                onclick={() => goToStep(i)}>
+                            <span class="grid size-8 place-items-center rounded-full group-aria-[current=step]:bg-primary group-aria-[current=step]:text-primary-foreground">
+                                {i + 1}
+                            </span>
                         </button>
                     {/each}
                 </div>
             {/if}
         </div>
+
+        <CookTimers bind:this={timers}/>
     </div>
-    {#if timers.length > 0}
-        <div class="border-t border-border bg-card/80 px-4 py-2 backdrop-blur-sm">
-            <div class="flex flex-wrap justify-center gap-2">
-                {#each timers as timer (timer.id)}
-                    <div class="flex items-center gap-2 rounded-lg border border-border/60 bg-secondary/60 px-2.5 py-1.5">
-                        <Clock class="size-3.5 text-primary"/>
-                        <span class="text-xs font-medium text-muted-foreground">{timer.label}</span>
-                        <span class="font-mono text-base font-semibold tabular-nums {timer.remainingSeconds === 0 ? 'text-destructive' : ''}">
-                            {formatTime(timer.remainingSeconds)}
-                        </span>
-                        <Button aria-label={timer.isRunning ? m["recipe.cookMode.pauseTimer"]() : m["recipe.cookMode.startTimer"]()} class="size-7" size="icon" variant="ghost" onclick={() => toggleTimer(timer.id)}>
-                            {#if timer.isRunning}
-                                <Pause class="size-3.5"/>
-                            {:else}
-                                <Play class="size-3.5"/>
-                            {/if}
-                        </Button>
-                        <Button aria-label={m["recipe.cookMode.resetTimer"]()} class="size-7" size="icon" variant="ghost" onclick={() => resetTimer(timer.id)}>
-                            <X class="size-3.5"/>
-                        </Button>
-                    </div>
-                {/each}
-            </div>
-        </div>
-    {/if}
-    <div class="border-t border-border bg-card px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-4">
-        <div class="mx-auto max-w-2xl">
-            <div class="mb-3 flex items-center gap-2 overflow-x-auto sm:mb-4 sm:justify-center">
-                <Timer class="hidden h-4 w-4 shrink-0 text-muted-foreground sm:block"/>
-                <span class="hidden shrink-0 text-sm text-muted-foreground sm:inline">{m["recipe.cookMode.timer"]()}:</span>
-                {#each [1, 3, 5, 10, 15] as mins}
-                    <Button
-                        class="shrink-0"
-                        variant="secondary"
-                        size="sm"
-                        onclick={() => startTimer(mins)}
-                    >
-                        {mins} min
-                    </Button>
-                {/each}
-            </div>
-            <div class="mb-3 flex items-center justify-center gap-2 sm:mb-4">
-                <input
-                    aria-label={m["recipe.cookMode.setMinutes"]()}
-                    type="number"
-                    inputmode="numeric"
-                    bind:value={customMinutes}
-                    min="1"
-                    max="999"
-                    class="h-11 w-16 rounded-md border border-border bg-secondary text-center text-base sm:text-sm"
-                />
-                <span class="text-sm text-muted-foreground">{m["recipe.cookMode.setMinutes"]()}</span>
-                <Button variant="outline" size="sm" onclick={() => {
-                    if (customMinutes > 0) startTimer(customMinutes);
-                }}>
-                    <Play class="mr-1 h-3.5 w-3.5"/>
-                    {m["recipe.cookMode.startTimer"]()}
-                </Button>
-            </div>
-            <div class="flex items-center justify-between gap-3 sm:gap-4">
-                <Button
-                    variant="outline"
-                    size="lg"
-                    onclick={prevStep}
-                    disabled={currentStep === 0}
-                    class="h-11 flex-1 max-w-[200px]"
-                >
-                    <ChevronLeft class="mr-1 h-5 w-5"/>
+
+    <div class="safe-insets border-t bg-card">
+        <div class="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:gap-4 sm:px-8">
+            {#if total > 0}
+                <Button variant="outline" size="lg" onclick={() => goToStep(currentStep - 1)} aria-keyshortcuts="ArrowLeft" disabled={currentStep === 0}
+                        class="max-w-56 flex-1 has-[>svg]:px-2 max-[17rem]:[&>svg]:hidden">
+                    <ChevronLeft class="size-5"/>
                     {m["recipe.cookMode.previous"]()}
                 </Button>
-
-                <Button
-                    variant={isFinished ? "secondary" : "default"}
-                    size="lg"
-                    onclick={nextStep}
-                    disabled={isFinished || totalSteps === 0}
-                    class="h-11 flex-1 max-w-[200px]"
-                >
-                    {m["recipe.cookMode.next"]()}
-                    <ChevronRight class="ml-1 h-5 w-5"/>
+            {/if}
+            {#if finished || total === 0}
+                <Button size="lg" class="h-auto min-h-12 flex-1 px-2 whitespace-normal sm:max-w-56" onclick={exitCookMode}>
+                    {m["recipe.card.view"]()}
                 </Button>
-            </div>
+            {:else}
+                <Button size="lg" onclick={() => goToStep(currentStep + 1)} aria-keyshortcuts="ArrowRight" class="max-w-56 flex-1 has-[>svg]:px-2 max-[17rem]:[&>svg]:hidden">
+                    {#if currentStep === total - 1}
+                        {m["recipe.cookMode.complete"]()}
+                        <Check class="size-5"/>
+                    {:else}
+                        {m["recipe.cookMode.next"]()}
+                        <ChevronRight class="size-5"/>
+                    {/if}
+                </Button>
+            {/if}
         </div>
     </div>
 </div>
+
+<style>
+    .cook-screen {
+        top: var(--visible-top, 0px);
+        height: var(--visible-height, 100dvh);
+    }
+
+    .safe-insets {
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+    }
+
+    @media (min-width: 35rem) and (max-height: 34rem) {
+        .cook-workspace {
+            grid-template-columns: minmax(0, 1fr) clamp(18rem, 45%, 22rem);
+            grid-template-rows: minmax(0, 1fr);
+        }
+        .step-text {
+            font-size: 1.25rem;
+        }
+    }
+
+    @media (max-height: 23rem) {
+        .step-content {
+            padding-block: 0.5rem;
+        }
+        .step-content h2 {
+            margin-bottom: 0.5rem;
+        }
+        .step-text {
+            font-size: 1.125rem;
+            line-height: 1.5;
+        }
+    }
+</style>

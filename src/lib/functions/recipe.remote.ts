@@ -332,7 +332,7 @@ export const getRecipeByShareToken = query(v.object({
     const recipe = await getRecipeByShareTokenFromDb(token);
 
     if (!recipe) {
-        throw new Error('Recipe not found or share link inactive');
+        error(404, 'Recipe not found or share link inactive');
     }
 
     if (incrementView) {
@@ -527,7 +527,7 @@ export const getSharedRecipeDetails = query(v.object({
     const recipe = await getRecipeByShareTokenFromDb(token);
 
     if (!recipe) {
-        throw new Error('Recipe not found or share link inactive');
+        error(404, 'Recipe not found or share link inactive');
     }
 
     if (incrementView) {

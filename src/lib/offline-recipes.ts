@@ -21,7 +21,15 @@ function accountPrefix(expectedAccount?: string): string | null {
 function readRecipe(key: string): OfflineRecipe | null {
     try {
         const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : null;
+        if (!raw) return null;
+        const recipe: OfflineRecipe = JSON.parse(raw);
+        // A damaged entry must not break the list or prevent other recipes from opening.
+        if (!Number.isSafeInteger(recipe?.id) || !key.endsWith(`:${recipe.id}`) ||
+            typeof recipe.title !== 'string' || !Number.isFinite(recipe.servings) ||
+            !Array.isArray(recipe.ingredients) || !recipe.ingredients.every(entry => typeof entry?.name === 'string') ||
+            !Array.isArray(recipe.steps) || !recipe.steps.every(entry => typeof entry?.step === 'string') ||
+            !Array.isArray(recipe.tips) || !recipe.tips.every(entry => typeof entry?.tip === 'string')) return null;
+        return recipe;
     } catch {
         return null;
     }
@@ -58,13 +66,32 @@ export function saveOfflineRecipe(recipe: OfflineRecipe, expectedAccount: string
     localStorage.setItem(prefix + id, JSON.stringify({id, title, description, servings, ingredients, steps, tips}));
 }
 
-export function removeOfflineRecipe(id: number, expectedAccount?: string): void {
+export function removeOfflineRecipe(id: number, expectedAccount?: string): (() => void) | undefined {
     const prefix = accountPrefix(expectedAccount);
-    if (prefix) localStorage.removeItem(prefix + id);
+    if (!prefix) throw new Error('Account changed');
+    const key = prefix + id;
+    const previous = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    if (!previous) return;
+
+    // Undo must never cross accounts or replace a newer copy saved in another tab.
+    return () => {
+        if (accountPrefix() !== prefix) throw new Error('Account changed');
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, previous);
+    };
 }
 
 export function clearOfflineRecipes(): void {
+    removeAccountRecipes(accountPrefix());
+}
+
+// A successful account deletion also expires its cookie before the form callback.
+export function prepareOfflineCleanup(): () => void {
     const prefix = accountPrefix();
+    return () => removeAccountRecipes(prefix);
+}
+
+function removeAccountRecipes(prefix: string | null): void {
     if (!prefix) return;
 
     try {

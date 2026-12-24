@@ -1,59 +1,28 @@
 <script lang="ts">
-    import RecipeCard from "$lib/components/recipe/widgets/RecipeCard.svelte";
     import {m} from "$lib/paraglide/messages";
     import {getSimilarRecipes} from "$lib/functions/recipe.remote";
+    import RecipeCarousel from "$lib/components/recipe/widgets/RecipeCarousel.svelte";
+    import {Button} from "$lib/components/ui/button";
     import {Spinner} from "$lib/components/ui/spinner";
 
-    type Props = {
-        recipeId: number;
-    };
-
-    const {recipeId}: Props = $props();
-
-    let similarRecipes = $state<Awaited<ReturnType<typeof getSimilarRecipes>>>([]);
-    let loading = $state(true);
-    let error = $state(false);
-
-    $effect(() => {
-        loading = true;
-        error = false;
-        getSimilarRecipes({recipeId})
-            .then((result) => {
-                similarRecipes = result;
-                loading = false;
-            })
-            .catch(() => {
-                error = true;
-                loading = false;
-            });
-    });
+    const {recipeId}: {recipeId: number} = $props();
+    let request = $derived(Promise.resolve(getSimilarRecipes({recipeId})));
 </script>
 
-{#if loading}
-    <div class="flex items-center justify-center py-8">
-        <Spinner/>
+{#await request}
+    <div role="status" class="flex items-center justify-center py-8">
+        <Spinner aria-hidden="true"/>
+        <span class="sr-only">{m.loading()}</span>
     </div>
-{:else if !error && similarRecipes.length > 0}
-    <div class="w-full mt-10">
-        <div class="space-y-2 mb-5 sm:mb-8">
-            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-br from-foreground to-foreground/70 bg-clip-text text-transparent">
-                {m["recipe.common.similar"]()}
-            </h2>
-            <div class="h-1 w-16 bg-gradient-to-r from-primary to-primary/50 rounded-full"></div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 place-items-stretch">
-            {#each similarRecipes as recipe (recipe.id)}
-                <RecipeCard
-                    id={recipe.id}
-                    title={recipe.title}
-                    description={recipe.description}
-                    image={recipe.image}
-                    servings={recipe.servings}
-                    cookingTime={recipe.cookingTime}
-                    difficulty={recipe.difficulty}
-                />
-            {/each}
-        </div>
+{:then recipes}
+    {#if recipes.length}
+        <RecipeCarousel class="mt-8 sm:mt-10" title={m["recipe.common.similar"]()} {recipes}/>
+    {/if}
+{:catch}
+    <div class="mt-6 flex flex-wrap items-center justify-center gap-3 rounded-xl border border-border/70 p-4">
+        <p role="alert" class="text-sm text-muted-foreground">{m["recipe.view.similarError"]()}</p>
+        <Button size="sm" class="min-h-11" variant="outline" onclick={() => request = getSimilarRecipes({recipeId}).run()}>
+            {m["actions.retry"]()}
+        </Button>
     </div>
-{/if}
+{/await}

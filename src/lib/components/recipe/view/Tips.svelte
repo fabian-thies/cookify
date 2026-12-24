@@ -23,13 +23,12 @@
                 <p class="text-sm font-normal text-muted-foreground">{m["recipe.view.tips.subtitle"]()}</p>
             </Card.Title>
         </Card.Header>
-        <Card.Content class="flex flex-col gap-2">
-            {#each tips as tip}
-                <div class="flex items-start gap-3 rounded-lg bg-accent/40 p-3">
-                    <Lightbulb class="mt-0.5 size-4 shrink-0 text-primary"/>
-                    <span class="text-sm leading-relaxed">{tip.tip}</span>
-                </div>
-            {/each}
+        <Card.Content>
+            <ul class="space-y-2">
+                {#each tips as tip}
+                    <li class="rounded-lg bg-accent/40 p-3 text-[15px] leading-relaxed whitespace-pre-line wrap-anywhere">{tip.tip}</li>
+                {/each}
+            </ul>
         </Card.Content>
     </Card.Root>
 {/if}

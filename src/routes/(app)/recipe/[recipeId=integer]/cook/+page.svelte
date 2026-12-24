@@ -17,12 +17,14 @@
     let offline = $state(false);
     let cookedRecorded = false;
     const recipeId = $derived(Number(page.params.recipeId));
-    const servings = $derived(parseServings(page.url.searchParams.get('servings')));
+    let servings = $derived(parseServings(page.url.searchParams.get('servings')));
 
     async function loadRecipe() {
         const id = recipeId;
         failed = false;
         offline = false;
+        cookedRecorded = false;
+        recipe = null;
         try {
             const result = await getRecipeDetails({recipeId: id, incrementView: false}).run();
             if (id === recipeId) recipe = result;
@@ -67,16 +69,16 @@
 
 {#if recipe && !failed}
     {#key recipe.id}
-        <CookMode {recipe} {servings} {exitCookMode} {markCooked}/>
+        <CookMode {recipe} bind:servings {exitCookMode} {markCooked} {offline}/>
     {/key}
 {:else if failed}
-    <div class="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-background p-4">
+    <div class="fixed inset-0 z-50 grid place-content-center justify-items-center gap-4 overflow-y-auto bg-background p-4">
         <ErrorState message={m["actions.loadRecipeError"]()} onRetry={loadRecipe}/>
         <Button variant="outline" onclick={exitCookMode}>{m["recipe.cookMode.exit"]()}</Button>
     </div>
 {:else}
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-background">
-        <div class="flex flex-col items-center gap-3">
+        <div role="status" class="flex flex-col items-center gap-3">
             <ChefHat class="size-10 animate-pulse text-primary"/>
             <p class="text-muted-foreground">{m.loading()}</p>
         </div>

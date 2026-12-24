@@ -140,7 +140,7 @@
     "view": {
       "preparation": {
         "title": "Zubereitung",
-        "subtitle": "Schritt für Schritt Anleitung"
+        "subtitle": "Schritt-für-Schritt-Anleitung"
       },
       "tips": {
         "title": "Tipps",
@@ -345,7 +345,7 @@
     "edit": "Bearbeiten",
     "cancel": "Abbrechen",
     "delete": "Löschen",
-    "confirmDelete": "Sicher, dass Sie dieses Rezept löschen möchten?",
+    "confirmDelete": "Möchtest du dieses Rezept dauerhaft löschen?",
     "saveRecipe": "Rezept speichern",
     "showPreview": "Vorschau anzeigen",
     "error": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
@@ -652,6 +652,24 @@
   "admin.tags.deletedSuccess": "Schlagwort gelöscht.",
   "admin.tags.loadError": "Schlagwörter konnten nicht geladen werden.",
   "admin.tags.empty": "Keine Schlagwörter gefunden.",
+  "recipe.view.noIngredients": "Keine Zutaten angegeben.",
+  "recipe.view.share.title": "Rezept teilen",
+  "recipe.view.share.hint": "Alle mit dem Link können dieses Rezept ohne Konto lesen. Du kannst den Link jederzeit deaktivieren.",
+  "recipe.view.share.guestHint": "Alle mit diesem Link können das Rezept lesen.",
+  "recipe.view.share.copyManually": "Markiere den Link und kopiere ihn manuell.",
+  "recipe.view.share.link": "Freigabelink",
+  "recipe.view.share.create": "Link erstellen",
+  "recipe.view.share.copy": "Link kopieren",
+  "recipe.view.share.unavailable": "Das Rezept ist nicht verfügbar. Prüfe deine Verbindung oder bitte um einen neuen Link.",
+  "recipe.view.collectionHint": "Wähle die Kollektionen für dieses Rezept aus. Änderungen werden sofort gespeichert.",
+  "recipe.view.similarError": "Ähnliche Rezepte konnten nicht geladen werden.",
+  "recipe.cookMode.restartTimer": "Timer neu starten",
+  "recipe.cookMode.removeTimer": "Timer entfernen",
+  "recipe.cookMode.complete": "Fertig",
+  "offline.removed": "Offline-Kopie entfernt",
+  "offline.saved": "Offline gespeichert",
+  "offline.missing": "Dieses Rezept ist auf diesem Gerät nicht offline verfügbar.",
+  "offline.undo": "Rückgängig",
   "recipe.note.title": "Persönliche Notiz",
   "recipe.note.private": "Nur in deinem Konto sichtbar.",
   "recipe.note.loadError": "Notiz konnte nicht geladen werden.",

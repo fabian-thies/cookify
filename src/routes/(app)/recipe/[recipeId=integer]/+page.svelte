@@ -1,24 +1,23 @@
 <script lang="ts">
+    import {onMount} from "svelte";
+    import {page} from "$app/state";
+    import {toast} from "svelte-sonner";
     import RecipeNote from "$lib/components/recipe/view/RecipeNote.svelte";
-    import Preparation from "$lib/components/recipe/view/Preparation.svelte";
+    import RecipeBody from "$lib/components/recipe/view/RecipeBody.svelte";
     import SimilarRecipes from "$lib/components/recipe/view/SimilarRecipes.svelte";
-    import Tips from "$lib/components/recipe/view/Tips.svelte";
-    import Ingredients from "$lib/components/recipe/view/Ingredients.svelte";
     import Overview from "$lib/components/recipe/view/Overview.svelte";
     import ErrorState from "$lib/components/ErrorState.svelte";
+    import {Spinner} from "$lib/components/ui/spinner";
     import {m} from "$lib/paraglide/messages";
     import type {PageProps} from "./$types";
     import {getRecipeDetails} from "$lib/functions/recipe.remote";
-    import {page} from "$app/stores";
     import {getOfflineRecipe, removeOfflineRecipe, saveOfflineRecipe} from "$lib/offline-recipes";
     import {parseServings} from "$lib/servings";
-    import {onMount} from "svelte";
-    import {toast} from "svelte-sonner";
 
     const {data}: PageProps = $props();
 
-    let recipe = $state<Awaited<ReturnType<ReturnType<typeof getRecipeDetails>["run"]>> | null>(null);
-    let recipeOwner = $state(false);
+    const recipeId = $derived(Number(page.params.recipeId));
+    let recipe = $state<Awaited<ReturnType<typeof getRecipeDetails>> | null>(null);
     let failed = $state(false);
     let offlineReady = $state(false);
     let savedOffline = $state(false);
@@ -27,19 +26,22 @@
     onMount(() => {
         if (import.meta.env.PROD && "serviceWorker" in navigator) {
             void navigator.serviceWorker.ready.then(() => offlineReady = true);
+            const syncOfflineState = () => savedOffline = !!getOfflineRecipe(recipeId, data.user.id);
+            window.addEventListener("storage", syncOfflineState);
+            return () => window.removeEventListener("storage", syncOfflineState);
         }
     });
 
     async function loadRecipe() {
-        const recipeId = Number($page.params.recipeId);
+        const id = recipeId;
+        recipe = null;
         failed = false;
 
         try {
-            const result = await getRecipeDetails({recipeId, incrementView: true}).run();
-            if (recipeId !== Number($page.params.recipeId)) return;
+            const result = await getRecipeDetails({recipeId: id, incrementView: true}).run();
+            if (id !== recipeId) return;
             recipe = result;
-            recipeOwner = data.user!.id === result.userId;
-            savedOffline = !!getOfflineRecipe(recipeId, data.user.id);
+            savedOffline = !!getOfflineRecipe(id, data.user.id);
             if (savedOffline) {
                 try {
                     saveOfflineRecipe(result, data.user.id);
@@ -48,12 +50,11 @@
                 }
             }
         } catch (error) {
-            if (recipeId !== Number($page.params.recipeId)) return;
-            if (error instanceof TypeError && getOfflineRecipe(recipeId, data.user.id)) {
-                location.replace(`/offline?recipe=${recipeId}${desiredServings ? `&servings=${desiredServings}` : ''}`);
+            if (id !== recipeId) return;
+            if (error instanceof TypeError && getOfflineRecipe(id, data.user.id)) {
+                location.replace(`/offline?recipe=${id}${desiredServings ? `&servings=${desiredServings}` : ''}`);
                 return;
             }
-            console.error('Failed to load recipe:', error);
             failed = true;
         }
     }
@@ -63,8 +64,10 @@
         try {
             if (savedOffline) {
                 removeOfflineRecipe(recipe.id, data.user.id);
+                toast.success(m["offline.removed"]());
             } else {
                 saveOfflineRecipe(recipe, data.user.id);
+                toast.success(m["offline.saved"]());
             }
             savedOffline = !savedOffline;
         } catch {
@@ -72,46 +75,53 @@
         }
     }
 
+    function onDeleted() {
+        // Unmount the recipe and its note guard before leaving the deleted recipe.
+        recipe = null;
+        if (!savedOffline) return;
+        try {
+            removeOfflineRecipe(recipeId, data.user.id);
+        } catch {
+            toast.error(m["offline.removeError"]());
+        }
+    }
+
     $effect(() => {
-        $page.params.recipeId;
+        recipeId;
         queueMicrotask(loadRecipe);
     });
     $effect(() => {
-        $page.params.recipeId;
-        desiredServings = parseServings($page.url.searchParams.get('servings'));
+        recipeId;
+        desiredServings = parseServings(page.url.searchParams.get("servings"));
     });
 </script>
 
+<svelte:head>
+    <title>{recipe?.title ?? m["nav.recipes"]()} · Cookify</title>
+</svelte:head>
+
 {#if failed}
-    <div class="mt-4">
-        <ErrorState message={m["actions.loadRecipeError"]()} onRetry={loadRecipe}/>
-    </div>
+    <ErrorState message={m["actions.loadRecipeError"]()} onRetry={loadRecipe}/>
 {:else if recipe}
     {#key recipe.id}
         <Overview
             {...recipe}
-            sharePath={recipe.sharePath ?? undefined}
-            {recipeOwner}
+            recipeOwner={data.user.id === recipe.userId}
             cookServings={desiredServings}
             aiEnabled={!!data.ai?.configured && !!data.ai?.enabled}
             {offlineReady}
             {savedOffline}
             onToggleOffline={toggleOfflineRecipe}
+            {onDeleted}
         />
+        <RecipeBody {recipe} bind:desiredServings>
+            <RecipeNote recipeId={recipe.id}/>
+        </RecipeBody>
+        <SimilarRecipes recipeId={recipe.id}/>
     {/key}
-    <div class="grid gap-4 sm:gap-6 lg:grid-cols-3 lg:gap-8">
-        <div class="lg:col-span-1">
-            <Ingredients ingredients={recipe.ingredients} servings={recipe.servings} bind:desiredServings/>
-        </div>
-        <div class="lg:col-span-2">
-            <Preparation steps={recipe.steps}/>
-            <Tips tips={recipe.tips}/>
-            {#key recipe.id}<RecipeNote recipeId={recipe.id}/>{/key}
-        </div>
-    </div>
-    <SimilarRecipes recipeId={recipe.id}/>
 {:else}
-    <div class="flex items-center justify-center py-12">
-        <div class="text-muted-foreground">{m.loading()}</div>
+    <div role="status" class="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+        <Spinner aria-hidden="true"/>
+        {m.loading()}
     </div>
 {/if}
