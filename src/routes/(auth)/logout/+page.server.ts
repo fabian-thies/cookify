@@ -1,5 +1,11 @@
-import {type Actions, fail, redirect} from "@sveltejs/kit";
+import {type Actions, redirect} from "@sveltejs/kit";
 import * as auth from "$lib/server/auth";
+
+import type {PageServerLoad} from "./$types";
+
+export const load: PageServerLoad = ({locals}) => {
+    if (!locals.user) redirect(302, "/login");
+};
 
 export const actions: Actions = {
     default: async (event) => {

@@ -1,5 +1,7 @@
 import {expect, test} from '@playwright/test';
 
+test.use({serviceWorkers: 'block'});
+
 test('a failed login preserves inputs and allows another attempt', async ({page}) => {
     await page.route('**/_app/remote/**/getAllowRegistrations*', route => route.fulfill({
         json: {type: 'result', result: '[true]'}

@@ -1,11 +1,12 @@
 <script lang="ts">
-    import ErrorState from "$lib/components/ErrorState.svelte";
-    import {Toaster} from "$lib/components/ui/sonner";
+    import {onMount} from "svelte";
+    import {CircleCheck, ChefHat} from "lucide-svelte";
     import LoginForm from "$lib/components/LoginForm.svelte";
-    import {ChefHat} from 'lucide-svelte';
     import {getAllowRegistrations} from "$lib/functions/site.remote";
+    import {m} from "$lib/paraglide/messages";
 
-    let allowRegistrations = $state(false);
+    let restored = $state(false);
+    let allowRegistrations = $state<boolean>();
     let failed = $state(false);
 
     async function loadSettings() {
@@ -17,22 +18,29 @@
         }
     }
 
-    $effect(() => { queueMicrotask(loadSettings); });
+    onMount(() => {
+        queueMicrotask(loadSettings);
+        try {
+            restored = sessionStorage.getItem("cookify:restored") === "true";
+            if (restored) sessionStorage.removeItem("cookify:restored");
+        } catch {
+            // The login form works without browser storage.
+        }
+    });
 </script>
 
-<Toaster position="top-center" richColors/>
-
-<div class="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
-    <a class="flex flex-col items-center gap-3" href="/">
-        <div class="flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-black/20">
-            <ChefHat class="size-6"/>
-        </div>
-        <span class="cookify text-2xl font-semibold tracking-tight">cookify</span>
-    </a>
-    <div class="flex w-full max-w-sm flex-col gap-6">
-        {#if failed}
-            <ErrorState onRetry={loadSettings}/>
-        {/if}
-        <LoginForm isLogin={true} {allowRegistrations}/>
+<main class="page-shell flex min-h-dvh flex-col items-center justify-center gap-5 py-[max(0.875rem,env(safe-area-inset-top))] pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:gap-7 sm:py-10">
+    <div class="flex items-center gap-3">
+        <span class="grid size-11 place-content-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-black/20">
+            <ChefHat class="size-6" aria-hidden="true"/>
+        </span>
+        <span class="cookify text-3xl font-semibold tracking-tight">cookify</span>
     </div>
-</div>
+    {#if restored}
+        <p role="status" class="flex w-full max-w-[26rem] items-center justify-center gap-2 rounded-xl border bg-card p-3 text-sm">
+            <CircleCheck class="size-5 shrink-0 text-primary" aria-hidden="true"/>
+            {m["admin.backups.import.success"]()}
+        </p>
+    {/if}
+    <LoginForm {allowRegistrations} {failed} retry={loadSettings}/>
+</main>

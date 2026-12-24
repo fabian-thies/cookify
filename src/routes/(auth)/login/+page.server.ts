@@ -141,10 +141,10 @@ export const actions: Actions = {
 
             if (pgCode === "23505") {
                 if(constraint === "user_email_unique") {
-                    return fail(400, {message: 'This email address is already registered.'});
+                    return fail(400, {field: 'email', message: 'This email address is already registered.'});
                 }
                 if(constraint === "user_username_unique") {
-                    return fail(400, {message: 'Dieser Benutzername ist bereits vergeben.'});
+                    return fail(400, {field: 'username', message: 'This username is already taken.'});
                 }
 
                 return fail(400, {message: 'An entry with this data already exists.'});
