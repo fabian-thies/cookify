@@ -14,7 +14,7 @@
         ]));
     }
 
-    function hasChanges() {
+    export function hasChanges() {
         return !saved && initialValues !== undefined && values() !== initialValues;
     }
 

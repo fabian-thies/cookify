@@ -9,6 +9,8 @@
     import {Sparkles} from "lucide-svelte";
     import type {AiRecipeResult} from "$lib/types/ai";
 
+    import {aiError, dialogRequest} from "./request.svelte";
+
     let {
         recipe,
         onApply
@@ -19,9 +21,7 @@
 
     let open = $state(false);
     let instruction = $state("");
-    let loading = $state(false);
-    let error = $state<string | null>(null);
-    let controller: AbortController | null = null;
+    const request = dialogRequest();
 
     function numberOrNull(value: FormDataEntryValue | null): number | null {
         const raw = String(value ?? "").trim();
@@ -62,7 +62,7 @@
             title: text("title"),
             description: text("description"),
             image: recipe.image,
-            cookTime: Number(text("cookTime")) || recipe.cookTime,
+            cookTime: numberOrNull(data.get("cookTime")) ?? recipe.cookTime,
             servings: Number(text("servings")) || recipe.servings,
             difficulty,
             ingredients,
@@ -80,9 +80,10 @@
         };
     }
 
-    async function handleApply() {
+    function handleApply() {
         if (!instruction.trim()) {
-            error = m["recipe.ai.editError"]();
+            request.error = m["recipe.ai.instructionRequired"]();
+            document.getElementById("ai-edit-instruction")?.focus();
             return;
         }
 
@@ -92,22 +93,14 @@
         formData.append("instruction", instruction.trim());
         formData.append("recipe", JSON.stringify(current));
 
-        loading = true;
-        error = null;
-        controller = new AbortController();
-
-        try {
-            const response = await fetch("/api/ai/recipe", {
-                method: "POST",
-                body: formData,
-                signal: controller.signal
-            });
-
+        request.run(async signal => {
+            const response = await fetch("/api/ai/recipe", {method: "POST", body: formData, signal});
             if (!response.ok) {
-                throw new Error("AI request failed");
+                request.error = aiError(response.status, m["recipe.ai.editError"]());
+                return;
             }
-
             const result = await response.json() as AiRecipeResult;
+            if (signal.aborted) return;
             result.nutrition = {
                 calories: result.nutrition?.calories ?? current.nutrition?.calories ?? null,
                 protein: result.nutrition?.protein ?? current.nutrition?.protein ?? null,
@@ -120,62 +113,40 @@
             open = false;
             instruction = "";
             toast.success(m["recipe.ai.applied"]());
-        } catch (err) {
-            if ((err as Error)?.name !== "AbortError") {
-                error = m["recipe.ai.editError"]();
-            }
-        } finally {
-            loading = false;
-            controller = null;
-        }
+        }, m["recipe.ai.editError"]());
     }
 </script>
 
-<Dialog.Root bind:open onOpenChange={(value) => {
-    if (!value) {
-        controller?.abort();
-        error = null;
-    }
-}}>
-    <Dialog.Trigger class={buttonVariants({variant: "outline"}) + " w-full gap-2"}>
-            <Sparkles size={16}/>
-            {m["recipe.ai.editButton"]()}
+<Dialog.Root bind:open onOpenChange={value => { if (!value) request.cancel(); }}>
+    <Dialog.Trigger class={buttonVariants({variant: "outline", class: "min-h-11 max-sm:flex-auto"})}>
+        <Sparkles class="size-4" aria-hidden="true"/>{m["recipe.ai.editButton"]()}
     </Dialog.Trigger>
     <Dialog.Content class="sm:max-w-[550px]">
         <Dialog.Header>
-            <Dialog.Title class="flex items-center gap-2">
-                <Sparkles size={18}/>
-                {m["recipe.ai.editTitle"]()}
-            </Dialog.Title>
+            <Dialog.Title>{m["recipe.ai.editTitle"]()}</Dialog.Title>
             <Dialog.Description>{m["recipe.ai.editDescription"]()}</Dialog.Description>
         </Dialog.Header>
-
-        <div class="flex flex-col gap-1.5 py-4">
-            <Label for="ai-edit-instruction">{m["recipe.ai.instructionLabel"]()}</Label>
-            <Textarea
-                id="ai-edit-instruction"
-                bind:value={instruction}
-                placeholder={m["recipe.ai.instructionPlaceholder"]()}
-                disabled={loading}
-                rows={4}
-            />
+        <div class="flex flex-col gap-2">
+            <Label for="ai-edit-instruction" class="leading-snug">{m["recipe.ai.instructionLabel"]()}</Label>
+            <Textarea id="ai-edit-instruction" bind:value={instruction}
+                      placeholder={m["recipe.ai.instructionPlaceholder"]()}
+                      disabled={request.pending} rows={4} maxlength={2000} required
+                      aria-invalid={!!request.error && !instruction.trim()}
+                      aria-describedby={request.error ? "ai-edit-error" : undefined}
+                      oninput={() => request.error = ""}/>
         </div>
-
-        {#if error}
-            <p role="alert" class="text-sm text-destructive">{error}</p>
+        {#if request.error}
+            <p id="ai-edit-error" role="alert" class="text-sm text-destructive">{request.error}</p>
         {/if}
-
         <Dialog.Footer>
-            <Button variant="outline" onclick={() => open = false} disabled={loading} type="button">
+            <Button variant="outline" onclick={() => { request.cancel(); open = false; }} type="button">
                 {m["actions.cancel"]()}
             </Button>
-            <Button onclick={handleApply} disabled={loading} type="button" class="gap-2">
-                {#if loading}
-                    <Spinner/>
-                    {m["recipe.ai.applying"]()}
+            <Button onclick={handleApply} disabled={request.pending} aria-busy={request.pending} type="button">
+                {#if request.pending}
+                    <Spinner aria-hidden="true"/>{m["recipe.ai.applying"]()}
                 {:else}
-                    <Sparkles size={16}/>
-                    {m["recipe.ai.apply"]()}
+                    <Sparkles class="size-4" aria-hidden="true"/>{m["recipe.ai.apply"]()}
                 {/if}
             </Button>
         </Dialog.Footer>

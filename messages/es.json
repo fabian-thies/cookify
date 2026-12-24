@@ -148,12 +148,16 @@
       }
     },
     "form": {
+      "required": "Obligatorio",
+      "requiredError": "Completa este campo.",
+      "unsavedImport": "Se sustituirá el borrador y se mantendrá la visibilidad que elegiste.",
+      "saving": "Guardando…",
       "createTitle": "Nueva receta",
       "editTitle": "Editar receta",
       "general": {
         "title": "Información básica",
         "nameLabel": "Nombre de la receta",
-        "namePlaceholder": "p. ej. pasta carbonara italiana",
+        "namePlaceholder": "p. ej. pasta carbonara",
         "descriptionLabel": "Descripción",
         "descriptionPlaceholder": "Describe brevemente tu receta",
         "sourceUrlLabel": "Enlace a la receta original (opcional)",
@@ -161,31 +165,32 @@
       },
       "ingredients": {
         "title": "Ingredientes",
-        "quantityLabel": "Cantidad (opcional)",
+        "quantityLabel": "Cantidad",
         "quantityPlaceholder": "p. ej. 500",
-        "unitLabel": "Unidad (opcional)",
-        "unitPlaceholder": "p. ej. g, ml, piezas",
+        "unitLabel": "Unidad",
+        "unitPlaceholder": "g, ml, cda.",
         "nameLabel": "Ingrediente",
-        "namePlaceholder": "p. ej. pasta, huevos, tocino",
+        "namePlaceholder": "p. ej. pasta",
         "addButton": "Agregar ingrediente"
       },
       "steps": {
         "title": "Pasos",
         "stepLabel": "Paso",
-        "stepPlaceholder": "p. ej. Pelar y picar las cebollas",
+        "stepPlaceholder": "p. ej. pelar y picar las cebollas",
         "addButton": "Agregar paso"
       },
       "details": {
+        "tagLimit": "Máximo {count} etiquetas. Quita una para añadir otra.",
         "title": "Detalles de la receta",
-        "cookTimeLabel": "Tiempo de cocción (min)",
+        "cookTimeLabel": "Tiempo (min)",
         "cookTimePlaceholder": "p. ej. 25",
         "servingsLabel": "Porciones",
         "servingsPlaceholder": "p. ej. 4",
         "difficultyLabel": "Dificultad",
-        "difficultyPlaceholder": "Selecciona dificultad",
+        "difficultyPlaceholder": "Elige la dificultad",
         "difficultyGroupLabel": "Dificultad",
         "tagsLabel": "Etiquetas",
-        "tagsPlaceholder": "Introduce una etiqueta y presiona Enter",
+        "tagsPlaceholder": "Escribe una etiqueta",
         "previewLabel": "Imagen de portada (opcional)",
         "choosePhoto": "Elegir foto",
         "changePhoto": "Cambiar foto",
@@ -201,6 +206,8 @@
         "photoNoPreview": "No hay vista previa disponible para esta foto.",
         "photoTooLarge": "La foto es demasiado grande. Elige una imagen de hasta 15 MB.",
         "visibility": {
+          "publicHint": "Todos en Cookify pueden ver tu receta.",
+          "privateHint": "Solo tú puedes ver esta receta. Los enlaces compartidos siguen activos.",
           "label": "Visibilidad",
           "placeholder": "Selecciona visibilidad",
           "options": {
@@ -210,8 +217,8 @@
         }
       },
       "nutrition": {
-        "title": "Nutrición (por porción)",
-        "description": "Opcional. Las recetas creadas con IA lo completan automáticamente.",
+        "title": "Nutrición (opcional)",
+        "description": "Indica valores enteros para una porción.",
         "calories": "Calorías (kcal)",
         "protein": "Proteína (g)",
         "carbs": "Carbohidratos (g)",
@@ -221,7 +228,7 @@
       "tips": {
         "title": "Consejos",
         "tipLabel": "Consejo",
-        "tipPlaceholder": "p. ej. Deja reposar la masa en la nevera toda la noche",
+        "tipPlaceholder": "p. ej. deja reposar la masa toda la noche",
         "addButton": "Agregar consejo"
       }
     },
@@ -230,18 +237,25 @@
     "createSuccess": "¡Receta creada con éxito!",
     "createError": "Error al crear la receta.",
     "import": {
+      "loading": "Importando…",
+      "noImage": "Receta importada sin foto. Puedes añadir una propia.",
       "title": "Importar receta",
-      "description": "Importa una receta desde una URL.",
+      "description": "Pega el enlace de una receta. Puedes editarla antes de guardar.",
       "button": "Importar",
       "urlLabel": "URL de la receta",
-      "urlPlaceholder": "https://www.recetas.com/receta/...",
+      "urlPlaceholder": "https://…",
       "urlRequired": "Por favor, ingresa una URL.",
-      "invalidUrl": "Por favor, ingresa una URL valida.",
-      "noRecipe": "No se encontro ninguna receta en esta pagina.",
-      "scrapeError": "No se pudo importar la receta.",
-      "success": "Receta importada con exito!"
+      "invalidUrl": "Introduce una URL válida que empiece por http:// o https://.",
+      "noRecipe": "No se encontró ninguna receta en esta página.",
+      "scrapeError": "Revisa el enlace y vuelve a intentar la importación.",
+      "success": "Receta importada. Revísala antes de guardar."
     },
     "ai": {
+      "promptRequired": "Describe lo que te gustaría cocinar.",
+      "photoRequired": "Elige una foto o pega un enlace a una imagen.",
+      "instructionRequired": "Describe los cambios que quieres.",
+      "rateLimited": "Demasiadas solicitudes. Vuelve a intentarlo en breve.",
+      "unavailable": "La IA no está disponible. Puedes seguir editando la receta a mano.",
       "button": "Crear con IA",
       "title": "Crear receta con IA",
       "description": "Describe tu idea o sube una foto. La IA completa el formulario por ti.",
@@ -255,9 +269,9 @@
       "photoLabel": "Foto",
       "photoModeLabel": "¿Qué muestra la foto?",
       "photoModes": {
-        "recipe": "Una receta (libro de cocina, nota escrita, captura)",
-        "dish": "Un plato terminado",
-        "ingredients": "Ingredientes / nevera"
+        "recipe": "Receta o nota",
+        "dish": "Plato terminado",
+        "ingredients": "Ingredientes"
       },
       "useAsCover": "Usar esta foto como imagen de la receta",
       "generate": "Generar receta",

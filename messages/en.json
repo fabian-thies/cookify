@@ -145,12 +145,16 @@
       }
     },
     "form": {
+      "required": "Required",
+      "requiredError": "Please fill in this field.",
+      "unsavedImport": "This will replace your draft. Your visibility setting will stay the same.",
+      "saving": "Saving…",
       "createTitle": "New recipe",
       "editTitle": "Edit recipe",
       "general": {
         "title": "Basic information",
         "nameLabel": "Recipe name",
-        "namePlaceholder": "e.g. Italian pasta carbonara",
+        "namePlaceholder": "e.g. Pasta carbonara",
         "descriptionLabel": "Description",
         "descriptionPlaceholder": "Briefly describe your recipe",
         "sourceUrlLabel": "Original recipe URL (optional)",
@@ -158,12 +162,12 @@
       },
       "ingredients": {
         "title": "Ingredients",
-        "quantityLabel": "Quantity (optional)",
+        "quantityLabel": "Quantity",
         "quantityPlaceholder": "e.g. 500",
-        "unitLabel": "Unit (optional)",
-        "unitPlaceholder": "e.g. g, ml, pieces",
+        "unitLabel": "Unit",
+        "unitPlaceholder": "g, ml, tbsp",
         "nameLabel": "Ingredient",
-        "namePlaceholder": "e.g. pasta, eggs, bacon",
+        "namePlaceholder": "e.g. Pasta",
         "addButton": "Add ingredient"
       },
       "steps": {
@@ -173,16 +177,17 @@
         "addButton": "Add step"
       },
       "details": {
+        "tagLimit": "Up to {count} tags. Remove one to add another.",
         "title": "Recipe details",
-        "cookTimeLabel": "Cooking time (min)",
+        "cookTimeLabel": "Cook time (min)",
         "cookTimePlaceholder": "e.g. 25",
         "servingsLabel": "Servings",
         "servingsPlaceholder": "e.g. 4",
         "difficultyLabel": "Difficulty",
-        "difficultyPlaceholder": "Select difficulty",
+        "difficultyPlaceholder": "Choose difficulty",
         "difficultyGroupLabel": "Difficulty",
         "tagsLabel": "Tags",
-        "tagsPlaceholder": "Enter a tag and press Enter",
+        "tagsPlaceholder": "Enter a tag",
         "previewLabel": "Cover image (optional)",
         "choosePhoto": "Choose photo",
         "changePhoto": "Change photo",
@@ -198,6 +203,8 @@
         "photoNoPreview": "A preview is not available for this photo.",
         "photoTooLarge": "This photo is too large. Choose an image up to 15 MB.",
         "visibility": {
+          "publicHint": "Anyone on Cookify can see your recipe.",
+          "privateHint": "Only you can see this recipe. Existing share links still work.",
           "label": "Visibility",
           "placeholder": "Select visibility",
           "options": {
@@ -207,8 +214,8 @@
         }
       },
       "nutrition": {
-        "title": "Nutrition (per serving)",
-        "description": "Optional. AI-created recipes fill this automatically.",
+        "title": "Nutrition (optional)",
+        "description": "Enter whole numbers for one serving.",
         "calories": "Calories (kcal)",
         "protein": "Protein (g)",
         "carbs": "Carbs (g)",
@@ -218,7 +225,7 @@
       "tips": {
         "title": "Tips",
         "tipLabel": "Tip",
-        "tipPlaceholder": "e.g. Let the dough rest in the fridge overnight",
+        "tipPlaceholder": "e.g. Let the dough rest overnight",
         "addButton": "Add tip"
       }
     },
@@ -227,18 +234,25 @@
     "createSuccess": "Recipe created successfully!",
     "createError": "Error creating recipe.",
     "import": {
+      "loading": "Importing…",
+      "noImage": "Recipe imported without its photo. You can add your own.",
       "title": "Import Recipe",
-      "description": "Import a recipe from a URL.",
+      "description": "Paste a recipe link. You can edit the details before saving.",
       "button": "Import",
       "urlLabel": "Recipe URL",
-      "urlPlaceholder": "https://www.allrecipes.com/recipe/...",
+      "urlPlaceholder": "https://…",
       "urlRequired": "Please enter a URL.",
-      "invalidUrl": "Please enter a valid URL.",
+      "invalidUrl": "Enter a valid URL starting with http:// or https://.",
       "noRecipe": "No recipe found on this page.",
-      "scrapeError": "Failed to import the recipe.",
-      "success": "Recipe imported successfully!"
+      "scrapeError": "Check the link and try importing again.",
+      "success": "Recipe imported. Check the details before saving."
     },
     "ai": {
+      "promptRequired": "Describe what you would like to cook.",
+      "photoRequired": "Choose a photo or paste an image link.",
+      "instructionRequired": "Describe the changes you want.",
+      "rateLimited": "Too many requests. Please try again shortly.",
+      "unavailable": "AI is currently unavailable. You can still edit the recipe manually.",
       "button": "Create with AI",
       "title": "Create recipe with AI",
       "description": "Describe your idea or upload a photo. AI fills the form for you.",
@@ -252,9 +266,9 @@
       "photoLabel": "Photo",
       "photoModeLabel": "What does the photo show?",
       "photoModes": {
-        "recipe": "A recipe (cookbook, handwritten note, screenshot)",
-        "dish": "A finished dish",
-        "ingredients": "Ingredients / fridge"
+        "recipe": "Recipe page or note",
+        "dish": "Finished dish",
+        "ingredients": "Available ingredients"
       },
       "useAsCover": "Use this photo as the recipe image",
       "generate": "Generate recipe",

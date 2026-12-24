@@ -148,12 +148,16 @@
       }
     },
     "form": {
+      "required": "Pflichtfeld",
+      "requiredError": "Bitte fülle dieses Feld aus.",
+      "unsavedImport": "Die Eingaben in deinem Entwurf werden ersetzt. Die Sichtbarkeit bleibt erhalten.",
+      "saving": "Wird gespeichert …",
       "createTitle": "Neues Rezept",
       "editTitle": "Rezept bearbeiten",
       "general": {
         "title": "Grundinformationen",
         "nameLabel": "Rezeptname",
-        "namePlaceholder": "z.B. Italienische Pasta Carbonara",
+        "namePlaceholder": "z. B. Pasta Carbonara",
         "descriptionLabel": "Beschreibung",
         "descriptionPlaceholder": "Beschreibe dein Rezept kurz",
         "sourceUrlLabel": "Link zum Originalrezept (optional)",
@@ -161,31 +165,32 @@
       },
       "ingredients": {
         "title": "Zutaten",
-        "quantityLabel": "Menge (optional)",
-        "quantityPlaceholder": "z.B. 500",
-        "unitLabel": "Einheit (optional)",
-        "unitPlaceholder": "z.B. g, ml, Stück",
+        "quantityLabel": "Menge",
+        "quantityPlaceholder": "z. B. 500",
+        "unitLabel": "Einheit",
+        "unitPlaceholder": "g, ml, EL",
         "nameLabel": "Zutat",
-        "namePlaceholder": "z.B. Nudeln, Eier, Speck",
+        "namePlaceholder": "z. B. Nudeln",
         "addButton": "Zutat hinzufügen"
       },
       "steps": {
         "title": "Schritte",
         "stepLabel": "Schritt",
-        "stepPlaceholder": "z.B. Zwiebeln schälen und würfeln",
+        "stepPlaceholder": "z. B. Zwiebeln schälen und würfeln",
         "addButton": "Schritt hinzufügen"
       },
       "details": {
+        "tagLimit": "Maximal {count} Schlagwörter. Entferne eins, um ein anderes hinzuzufügen.",
         "title": "Rezept-Details",
         "cookTimeLabel": "Kochzeit (Min.)",
-        "cookTimePlaceholder": "z.B. 25",
+        "cookTimePlaceholder": "z. B. 25",
         "servingsLabel": "Portionen",
-        "servingsPlaceholder": "z.B. 4",
+        "servingsPlaceholder": "z. B. 4",
         "difficultyLabel": "Schwierigkeitsgrad",
-        "difficultyPlaceholder": "Schwierigkeitsgrad auswählen",
+        "difficultyPlaceholder": "Bitte wählen",
         "difficultyGroupLabel": "Schwierigkeitsgrad",
         "tagsLabel": "Schlagwörter",
-        "tagsPlaceholder": "Tag eingeben und Enter drücken",
+        "tagsPlaceholder": "Schlagwort eingeben",
         "previewLabel": "Vorschaubild (optional)",
         "choosePhoto": "Foto auswählen",
         "changePhoto": "Foto ändern",
@@ -201,6 +206,8 @@
         "photoNoPreview": "Für dieses Foto ist keine Vorschau verfügbar.",
         "photoTooLarge": "Das Foto ist zu groß. Bitte wähle ein Bild mit höchstens 15 MB.",
         "visibility": {
+          "publicHint": "Alle bei Cookify können dein Rezept sehen.",
+          "privateHint": "Nur du siehst das Rezept. Bestehende Freigabelinks bleiben gültig.",
           "label": "Sichtbarkeit",
           "placeholder": "Sichtbarkeit auswählen",
           "options": {
@@ -210,8 +217,8 @@
         }
       },
       "nutrition": {
-        "title": "Nährwerte (pro Portion)",
-        "description": "Optional. KI-Rezepte füllen das automatisch aus.",
+        "title": "Nährwerte (optional)",
+        "description": "Gib die Werte pro Portion in ganzen Zahlen ein.",
         "calories": "Kalorien (kcal)",
         "protein": "Protein (g)",
         "carbs": "Kohlenhydrate (g)",
@@ -221,7 +228,7 @@
       "tips": {
         "title": "Tipps",
         "tipLabel": "Tipp",
-        "tipPlaceholder": "z.B. Den Teig über Nacht im Kühlschrank ruhen lassen",
+        "tipPlaceholder": "z. B. Den Teig über Nacht ruhen lassen",
         "addButton": "Tipp hinzufügen"
       }
     },
@@ -230,18 +237,25 @@
     "createSuccess": "Rezept erfolgreich erstellt!",
     "createError": "Fehler beim Erstellen des Rezepts.",
     "import": {
+      "loading": "Importiere …",
+      "noImage": "Rezept übernommen. Das Foto konnte nicht geladen werden. Du kannst ein eigenes hinzufügen.",
       "title": "Rezept importieren",
-      "description": "Importiere ein Rezept von einer URL.",
+      "description": "Füge den Link zur Rezeptseite ein. Du kannst die Angaben vor dem Speichern anpassen.",
       "button": "Importieren",
       "urlLabel": "Rezept-URL",
-      "urlPlaceholder": "https://www.chefkoch.de/rezepte/...",
+      "urlPlaceholder": "https://…",
       "urlRequired": "Bitte gib eine URL ein.",
-      "invalidUrl": "Bitte gib eine gueltige URL ein.",
+      "invalidUrl": "Gib eine gültige URL mit http:// oder https:// ein.",
       "noRecipe": "Kein Rezept auf dieser Seite gefunden.",
-      "scrapeError": "Rezept konnte nicht importiert werden.",
-      "success": "Rezept erfolgreich importiert!"
+      "scrapeError": "Prüfe den Link und versuche den Import erneut.",
+      "success": "Rezept importiert. Prüfe die Angaben vor dem Speichern."
     },
     "ai": {
+      "promptRequired": "Beschreibe kurz, was du kochen möchtest.",
+      "photoRequired": "Wähle ein Foto aus oder füge einen Bild-Link ein.",
+      "instructionRequired": "Beschreibe kurz, was sich ändern soll.",
+      "rateLimited": "Zu viele Anfragen. Bitte versuche es in Kürze erneut.",
+      "unavailable": "Die KI ist gerade nicht verfügbar. Du kannst das Rezept weiterhin von Hand bearbeiten.",
       "button": "Mit KI erstellen",
       "title": "Rezept mit KI erstellen",
       "description": "Beschreibe deine Idee oder lade ein Foto hoch. Die KI füllt das Formular für dich aus.",
@@ -255,9 +269,9 @@
       "photoLabel": "Foto",
       "photoModeLabel": "Was ist auf dem Foto zu sehen?",
       "photoModes": {
-        "recipe": "Ein Rezept (Kochbuch, Handschrift, Screenshot)",
-        "dish": "Ein fertiges Gericht",
-        "ingredients": "Zutaten / Kühlschrank"
+        "recipe": "Rezeptseite oder Notiz",
+        "dish": "Fertiges Gericht",
+        "ingredients": "Zutaten im Vorrat"
       },
       "useAsCover": "Dieses Foto als Rezeptbild verwenden",
       "generate": "Rezept erstellen",
