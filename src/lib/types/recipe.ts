@@ -30,12 +30,12 @@ export interface UpdateRecipeInput extends Omit<CreateRecipeInput, "image"> {
 export type Difficulty = typeof DIFFICULTIES[number];
 
 export const difficultyLabels: Record<Difficulty, string> = {
-    easy: m["recipe.common.difficulty.easy"](),
-    medium: m["recipe.common.difficulty.medium"](),
-    hard: m["recipe.common.difficulty.hard"]()
+    get easy() { return m["recipe.common.difficulty.easy"](); },
+    get medium() { return m["recipe.common.difficulty.medium"](); },
+    get hard() { return m["recipe.common.difficulty.hard"](); }
 };
 
 export const difficultySelectOptions = DIFFICULTIES.map(difficulty => ({
     value: difficulty,
-    label: difficultyLabels[difficulty]
+    get label() { return difficultyLabels[difficulty]; }
 }));

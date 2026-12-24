@@ -1,9 +1,9 @@
 <script lang="ts">
     import {m} from "$lib/paraglide/messages";
     import {Badge} from "$lib/components/ui/badge";
-    import {Clock, Star, UserRound, UtensilsCrossed} from "lucide-svelte";
+    import {Clock, LockKeyhole, Star, Users} from "lucide-svelte";
     import {type Difficulty, difficultyLabels} from "$lib/types/recipe";
-    import {imageVariantUrl, isUploadedImage} from "$lib/images";
+    import RecipeImage from "./RecipeImage.svelte";
 
     type Props = {
         id: number;
@@ -15,95 +15,131 @@
         rating?: number;
         difficulty: Difficulty;
         tags?: string[];
+        visibility?: "public" | "private";
+        compact?: boolean;
+        headingLevel?: 2 | 3;
     };
-    let {id, title, description, image, servings, cookingTime, rating, difficulty, tags = []}: Props = $props();
+    let {id, title, description, image, servings, cookingTime, rating, difficulty,
+        tags = [], visibility, compact = false, headingLevel = 3}: Props = $props();
 
-    const thumbnail = $derived(imageVariantUrl(image, "thumb"));
-    const thumbnailSrcset = $derived(isUploadedImage(image)
-        ? `${imageVariantUrl(image, "thumb")} 480w, ${imageVariantUrl(image, "medium")} 960w`
-        : undefined);
     const displayTags = $derived.by(() => {
-        const seen = new Set<string>();
-        const unique: string[] = [];
+        const unique = new Map<string, string>();
         for (const raw of tags) {
-            const cleaned = raw.trim();
-            const key = cleaned.toLowerCase();
-            if (!key || seen.has(key)) continue;
-            seen.add(key);
-            unique.push(cleaned);
+            const tag = raw.trim();
+            if (tag && !unique.has(tag.toLowerCase())) unique.set(tag.toLowerCase(), tag);
         }
-        return unique;
+        return [...unique.values()];
     });
-    const visibleTags = $derived(displayTags.slice(0, 2));
-    const hiddenTagCount = $derived(Math.max(0, displayTags.length - visibleTags.length));
+    const glass = "border-transparent bg-black/70 px-2 py-0.5 text-xs leading-[1.125rem] text-white backdrop-blur-md";
 </script>
 
-<a
-        class="group flex h-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card transition-colors hover:border-border hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        href="/recipe/{id}"
->
-    <div class="relative aspect-[4/3] w-full overflow-hidden bg-muted">
-        {#if thumbnail}
-            <img
-                    alt={title}
-                    class="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                    decoding="async"
-                    loading="lazy"
-                    sizes="(min-width: 1280px) 25vw, (min-width: 768px) 33vw, (min-width: 640px) 50vw, 100vw"
-                    src={thumbnail}
-                    srcset={thumbnailSrcset}
-            >
-        {:else}
-            <div class="grid h-full place-items-center text-muted-foreground/70">
-                <UtensilsCrossed class="size-8" aria-hidden="true"/>
-            </div>
-        {/if}
-        <Badge class="absolute right-2.5 top-2.5 border-transparent bg-background/75 text-foreground backdrop-blur-md" variant="secondary">
-            {difficultyLabels[difficulty] ?? difficulty}
+{#snippet tagBadges(onPhoto: boolean)}
+    {@const count = !onPhoto && displayTags.slice(0, 2).join("").length > 15 ? 1 : 2}
+    {#each displayTags.slice(0, count) as tag}
+        <Badge
+            class={"min-w-0 shrink px-2 py-0.5 leading-[1.125rem] " + (onPhoto ? glass : "bg-accent text-muted-foreground")}
+            variant="secondary"
+        >
+            <span class="truncate" title={tag}>{tag}</span>
         </Badge>
-        {#if visibleTags.length > 0}
-            {#if thumbnail}
-                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/55 via-black/20 to-transparent" aria-hidden="true"></div>
-            {/if}
-            <div class="pointer-events-none absolute inset-x-2.5 bottom-2.5 flex items-center gap-1.5 overflow-hidden">
-                {#each visibleTags as tag (tag)}
-                    <Badge
-                        class="min-w-0 shrink border-transparent bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-foreground backdrop-blur-md"
-                        variant="secondary"
-                    >
-                        <span class="truncate">{tag}</span>
-                    </Badge>
-                {/each}
-                {#if hiddenTagCount > 0}
-                    <Badge
-                        class="shrink-0 border-transparent bg-background/75 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground backdrop-blur-md"
-                        variant="secondary"
-                    >
-                        +{hiddenTagCount}
-                    </Badge>
-                {/if}
+    {/each}
+    {#if displayTags.length > count}
+        <Badge class={onPhoto ? glass : "px-1.5 py-0.5 leading-[1.125rem] text-muted-foreground"} variant="secondary">
+            +{displayTags.length - count}
+        </Badge>
+    {/if}
+{/snippet}
+
+<a
+    class="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card transition-colors hover:border-primary/60 hover:bg-accent/40 active:bg-accent"
+    class:compact
+    data-list-item={id}
+    href="/recipe/{id}"
+>
+    <div class="photo relative aspect-[3/2] w-full shrink-0 overflow-hidden bg-muted">
+        <RecipeImage
+            {image}
+            class="absolute inset-0 transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.04]"
+            sizes={`(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: ${compact ? 640 : 512}px) 50vw, ${compact ? "35vw" : "90vw"}`}
+        />
+        {#if difficulty}
+            <Badge class={"difficulty absolute right-2.5 top-2.5 " + glass} variant="secondary">
+                {difficultyLabels[difficulty] ?? difficulty}
+            </Badge>
+        {/if}
+        {#if displayTags.length}
+            <div class="photo-tags pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-1.5 bg-gradient-to-t from-black/50 to-transparent p-2.5 pt-6">
+                {@render tagBadges(true)}
             </div>
         {/if}
     </div>
-    <div class="flex flex-1 flex-col gap-1 p-3.5 sm:p-4">
-        <h3 class="line-clamp-2 text-base font-medium leading-snug tracking-tight">{title}</h3>
-        <p class="line-clamp-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
-        <div class="mt-auto flex items-center gap-2 pt-3 text-xs text-muted-foreground">
-            <span class="flex items-center gap-1">
-                <Clock class="size-3.5 text-primary"/>
-                {m["recipe.common.duration"]({count: cookingTime})}
-            </span>
-            <span class="size-0.5 shrink-0 rounded-full bg-muted-foreground/40"></span>
-            <span class="flex items-center gap-1">
-                <UserRound class="size-3.5 text-primary"/>
-                {m["recipe.common.servingsCount"]({count: servings})}
-            </span>
+
+    <div class="details flex min-w-0 flex-1 flex-col gap-1.5 p-4">
+        <div class="flex min-w-0 items-start gap-1">
+            {#if visibility === "private"}
+                <span class="sr-only">{m["recipe.form.details.visibility.options.private"]()}</span>
+                <LockKeyhole class="mt-1 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"/>
+            {/if}
+            <svelte:element this={headingLevel === 2 ? "h2" : "h3"}
+                            class="line-clamp-2 min-w-0 text-base font-semibold leading-snug tracking-tight">
+                {title}
+            </svelte:element>
+        </div>
+        {#if description}
+            <p class="description line-clamp-2 text-sm leading-relaxed text-muted-foreground">{description}</p>
+        {/if}
+        {#if compact && displayTags.length}
+            <div class="flex min-w-0 items-center gap-1 max-[20rem]:hidden sm:hidden">{@render tagBadges(false)}</div>
+        {/if}
+        <div class="metadata mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 text-xs font-medium text-muted-foreground">
+            {#if cookingTime != null}
+                <span class="inline-flex items-center gap-1.5 wrap-anywhere">
+                    <Clock class="size-3.5 shrink-0 text-primary" aria-hidden="true"/>
+                    {m["recipe.common.duration"]({count: cookingTime})}
+                </span>
+            {/if}
+            {#if servings != null}
+                <span class="inline-flex items-center gap-1.5 wrap-anywhere">
+                    <Users class="size-3.5 shrink-0 text-primary" aria-hidden="true"/>
+                    {m["recipe.common.servingsCount"]({count: servings})}
+                </span>
+            {/if}
             {#if rating != null}
-                <span class="ml-auto flex items-center gap-1 font-medium text-foreground">
-                    <Star class="size-3.5" fill="currentColor"/>
+                <span class="ml-auto flex items-center gap-1 text-foreground">
+                    <Star class="size-3.5 text-primary" fill="currentColor" aria-hidden="true"/>
                     {rating}
                 </span>
             {/if}
         </div>
     </div>
 </a>
+
+<style>
+    /* In landscape keep the recipe and its controls in the same viewport. */
+    @media (min-width: 32rem) and (max-height: 30rem) {
+        .photo { max-height: clamp(6.25rem, 34svh, 10.25rem); }
+        .description { display: none; }
+        .details { padding: 0.75rem; gap: 0.25rem; }
+        .metadata { padding-top: 0.25rem; }
+    }
+
+    @media (min-width: 20rem) and (max-width: 39.999rem) {
+        .compact { flex-direction: row; }
+        .compact .photo {
+            width: clamp(6.25rem, 31vw, 10.25rem);
+            aspect-ratio: auto;
+            min-height: 7.5rem;
+            max-height: none;
+        }
+        .compact :global(.difficulty) {
+            top: auto;
+            bottom: 0.5rem;
+            right: auto;
+            left: 0.5rem;
+        }
+        .compact .photo-tags,
+        .compact .description { display: none; }
+        .compact .details { padding: 0.75rem; gap: 0.5rem; }
+        .compact .metadata { padding-top: 0.125rem; gap: 0.25rem 0.625rem; }
+    }
+</style>

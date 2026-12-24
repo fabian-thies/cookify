@@ -52,8 +52,14 @@
     "common": {
       "ingredients": "Ingredientes",
       "steps": "Pasos",
-      "forServings": "Para {count} personas",
-      "servingsCount": "{count} porciones",
+      "forServings": [{
+        "declarations": ["input count", "local plural = count: plural"],
+        "match": {"plural=one": "Para {count} persona", "plural=*": "Para {count} personas"}
+      }],
+      "servingsCount": [{
+        "declarations": ["input count", "local plural = count: plural"],
+        "match": {"plural=one": "{count} porción", "plural=*": "{count} porciones"}
+      }],
       "decreaseServings": "Reducir porciones",
       "increaseServings": "Aumentar porciones",
       "nutrition": {
@@ -65,7 +71,10 @@
         "fiber": "Fibra {value} g"
       },
       "duration": "{count} min",
-      "reviews": "{count} reseñas",
+      "reviews": [{
+        "declarations": ["input count", "local plural = count: plural"],
+        "match": {"plural=one": "{count} reseña", "plural=*": "{count} reseñas"}
+      }],
       "ratePrompt": "Valora esta receta",
       "rateSubtitle": "¿Qué te pareció la receta?",
       "rateStars": "{value} de 5 estrellas",

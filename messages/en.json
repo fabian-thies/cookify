@@ -53,7 +53,10 @@
       "ingredients": "Ingredients",
       "steps": "Steps",
       "forServings": "Serves {count}",
-      "servingsCount": "{count} servings",
+      "servingsCount": [{
+        "declarations": ["input count", "local plural = count: plural"],
+        "match": {"plural=one": "{count} serving", "plural=*": "{count} servings"}
+      }],
       "decreaseServings": "Decrease servings",
       "increaseServings": "Increase servings",
       "nutrition": {
@@ -65,7 +68,10 @@
         "fiber": "Fiber {value} g"
       },
       "duration": "{count} min",
-      "reviews": "{count} reviews",
+      "reviews": [{
+        "declarations": ["input count", "local plural = count: plural"],
+        "match": {"plural=one": "{count} review", "plural=*": "{count} reviews"}
+      }],
       "ratePrompt": "Rate this recipe",
       "rateSubtitle": "How did you like the recipe?",
       "rateStars": "{value} of 5 stars",
