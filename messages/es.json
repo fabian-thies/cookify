@@ -89,7 +89,7 @@
     "list": {
       "searchPlaceholder": "Buscar recetas",
       "difficultyPlaceholder": "Selecciona una dificultad",
-      "groupLabel": "Categorías",
+      "groupLabel": "Dificultad",
       "cookTimePlaceholder": "Selecciona un tiempo de cocción",
       "cookTimeGroupLabel": "Tiempo de cocción",
       "authorPlaceholder": "Selecciona un autor",
@@ -99,11 +99,11 @@
       "sortPlaceholder": "Ordenar por",
       "sortGroupLabel": "Ordenar",
       "filter": "Filtros",
-      "filterTitle": "Filtrar y ordenar",
+      "filterTitle": "Filtrar recetas",
       "filterDescription": "Refina tu búsqueda de recetas",
-      "showResults": "Mostrar resultados",
+      "showResults": "Aplicar",
       "activeFilters": "Filtros activos:",
-      "clearAll": "Borrar todo",
+      "clearAll": "Restablecer todo",
       "author": {
         "options": {
           "all": "Todos",
@@ -114,9 +114,9 @@
         "options": {
           "any": "Cualquier tiempo",
           "upTo15": "Hasta 15 min",
-          "from15To30": "15-30 min",
-          "from30To60": "30-60 min",
-          "over60": "> 60 min"
+          "from15To30": "16–30 min",
+          "from30To60": "31–60 min",
+          "over60": "Más de 60 min"
         }
       },
       "sort": {
@@ -127,7 +127,7 @@
           "lastCooked": "Cocinadas recientemente"
         }
       },
-      "results": "{count} recetas encontradas",
+      "results": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} receta encontrada", "plural=*": "{count} recetas encontradas"}}],
       "resultsMore": "{count}+ recetas encontradas",
       "loadMore": "Cargar más",
       "loadingMore": "Cargando más...",
@@ -604,7 +604,7 @@
   "recipe.list.ingredientSearchLabel": "Buscar ingredientes",
   "recipe.list.ingredientSearchPlaceholder": "p. ej. calabacín, feta",
   "recipe.list.ingredientSearchHint": "Separa los ingredientes con comas.",
-  "recipe.list.tagsSearchPlaceholder": "Buscar etiquetas...",
+  "recipe.list.tagsSearchPlaceholder": "Buscar etiquetas",
   "recipe.list.tagsEmpty": "No hay etiquetas coincidentes",
   "recipe.list.tagsAll": "Todas las etiquetas",
   "recipe.form.details.tagsHint": "Elige sugerencias o añade etiquetas propias (Enter o coma).",
@@ -671,6 +671,18 @@
   "select.required": "Selecciona una opción.",
   "select.placeholder": "Seleccionar",
   "error.unauthorized": "No tienes acceso a esta página.",
+  "recipe.list.allLevels": "Todos los niveles",
+  "recipe.list.mine": "Solo mis recetas",
+  "recipe.list.byRelevance": "Relevancia",
+  "recipe.list.dismissFilter": "Quitar filtro «{name}»",
+  "recipe.list.noMatches": "No hay recetas que coincidan con tu búsqueda.",
+  "recipe.list.failed": "No se pudieron cargar las recetas.",
+  "recipe.list.moreFailed": "No se pudieron cargar más recetas.",
+  "recipe.list.emptyFavorites": "Pulsa el corazón de una receta para guardarla aquí.",
+  "recipe.list.emptyOwn": "Todavía no has creado ninguna receta.",
+  "recipe.list.emptyProfile": "Este perfil aún no tiene recetas públicas.",
+  "recipe.list.browse": "Explorar recetas",
+  "recipe.list.reset": "Restablecer",
   "login.registrationClosed": "El registro está cerrado en este momento.",
   "login.registrationFailed": "No se pudo comprobar si el registro está disponible.",
   "login.usernameHint": "Usa entre 3 y 31 caracteres de A–Z, a–z, números, guiones y guiones bajos.",
@@ -682,5 +694,6 @@
   "form.passwordLength": "Al menos {length} caracteres",
   "form.passwordMismatch": "Las contraseñas no coinciden.",
   "account.logoutConfirm": "¿Quieres cerrar la sesión de Cookify?",
-  "account.offlineWarning": "Las recetas sin conexión de esta cuenta se eliminarán de este dispositivo."
+  "account.offlineWarning": "Las recetas sin conexión de esta cuenta se eliminarán de este dispositivo.",
+  "recipe.list.mostViewed": "Más vistas"
 }

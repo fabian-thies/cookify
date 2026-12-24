@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 
 // Supply an authenticated test account and a recipe it owns on the test instance.
-test.use({storageState: process.env.PLAYWRIGHT_STORAGE_STATE, viewport: {width: 390, height: 844}});
+test.use({serviceWorkers: 'block', storageState: process.env.PLAYWRIGHT_STORAGE_STATE, viewport: {width: 390, height: 844}});
 test.skip(!process.env.PLAYWRIGHT_TEST_RECIPE_ID, 'Requires an owned test recipe');
 const recipeId = process.env.PLAYWRIGHT_TEST_RECIPE_ID;
 

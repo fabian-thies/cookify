@@ -86,7 +86,7 @@
     "list": {
       "searchPlaceholder": "Search recipes",
       "difficultyPlaceholder": "Select a difficulty",
-      "groupLabel": "Categories",
+      "groupLabel": "Difficulty",
       "cookTimePlaceholder": "Select a cook time",
       "cookTimeGroupLabel": "Cook time",
       "authorPlaceholder": "Select an author",
@@ -96,11 +96,11 @@
       "sortPlaceholder": "Sort by",
       "sortGroupLabel": "Sort",
       "filter": "Filter",
-      "filterTitle": "Filter & Sort",
+      "filterTitle": "Filter recipes",
       "filterDescription": "Refine your recipe search",
       "showResults": "Show results",
       "activeFilters": "Active filters:",
-      "clearAll": "Clear all",
+      "clearAll": "Reset all",
       "author": {
         "options": {
           "all": "All",
@@ -111,9 +111,9 @@
         "options": {
           "any": "Any cook time",
           "upTo15": "Up to 15 min",
-          "from15To30": "15-30 min",
-          "from30To60": "30-60 min",
-          "over60": "> 60 min"
+          "from15To30": "16–30 min",
+          "from30To60": "31–60 min",
+          "over60": "Over 60 min"
         }
       },
       "sort": {
@@ -124,7 +124,7 @@
           "lastCooked": "Last cooked"
         }
       },
-      "results": "{count} recipes found",
+      "results": [{"declarations": ["input count", "local plural = count: plural"], "match": {"plural=one": "{count} recipe found", "plural=*": "{count} recipes found"}}],
       "resultsMore": "{count}+ recipes found",
       "loadMore": "Load more",
       "loadingMore": "Loading more...",
@@ -603,7 +603,7 @@
   "recipe.list.ingredientSearchLabel": "Search ingredients",
   "recipe.list.ingredientSearchPlaceholder": "e.g. zucchini, feta",
   "recipe.list.ingredientSearchHint": "Separate multiple ingredients with commas.",
-  "recipe.list.tagsSearchPlaceholder": "Search tags...",
+  "recipe.list.tagsSearchPlaceholder": "Search tags",
   "recipe.list.tagsEmpty": "No matching tags",
   "recipe.list.tagsAll": "All tags",
   "recipe.form.details.tagsHint": "Pick from suggestions or add custom tags (Enter or comma).",
@@ -670,6 +670,18 @@
   "select.required": "Please choose an option.",
   "select.placeholder": "Select an option",
   "error.unauthorized": "You do not have access to this page.",
+  "recipe.list.allLevels": "All levels",
+  "recipe.list.mine": "Only my recipes",
+  "recipe.list.byRelevance": "Relevance",
+  "recipe.list.dismissFilter": "Remove filter “{name}”",
+  "recipe.list.noMatches": "No recipes match your search.",
+  "recipe.list.failed": "Could not load recipes.",
+  "recipe.list.moreFailed": "Could not load more recipes.",
+  "recipe.list.emptyFavorites": "Tap the heart on a recipe to save it here.",
+  "recipe.list.emptyOwn": "You haven’t created any recipes yet.",
+  "recipe.list.emptyProfile": "This profile has no public recipes yet.",
+  "recipe.list.browse": "Browse recipes",
+  "recipe.list.reset": "Reset",
   "login.registrationClosed": "Registration is currently closed.",
   "login.registrationFailed": "Could not check whether registration is available.",
   "login.usernameHint": "Use 3–31 characters from A–Z, a–z, digits, hyphens and underscores.",
@@ -681,5 +693,6 @@
   "form.passwordLength": "At least {length} characters",
   "form.passwordMismatch": "Passwords do not match.",
   "account.logoutConfirm": "Sign out of Cookify?",
-  "account.offlineWarning": "Offline recipes for this account will be removed from this device."
+  "account.offlineWarning": "Offline recipes for this account will be removed from this device.",
+  "recipe.list.mostViewed": "Most viewed"
 }

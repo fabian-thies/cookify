@@ -3,7 +3,7 @@ import {DIFFICULTIES} from './constants';
 export const COOK_TIME_FILTERS = ['0-15', '15-30', '30-60', '60+'] as const;
 export type CookTimeFilter = (typeof COOK_TIME_FILTERS)[number];
 
-export const RECIPE_SORT_OPTIONS = ['recent', 'rating', 'cookTime', 'lastCooked'] as const;
+export const RECIPE_SORT_OPTIONS = ['recent', 'rating', 'cookTime', 'lastCooked', 'popular'] as const;
 export type RecipeSortOption = (typeof RECIPE_SORT_OPTIONS)[number];
 export const DEFAULT_RECIPE_SORT: RecipeSortOption = 'recent';
 export const DEFAULT_RECIPE_PAGE_SIZE = 24;
@@ -19,6 +19,8 @@ export interface RecipeFilterState {
 }
 
 export interface RecipeListQuery {
+    search: string;
+    ingredientsOnly: boolean;
     orderBy: RecipeSortOption;
     difficulty: string;
     cookTime: string;
@@ -68,11 +70,11 @@ export function parseRecipeFilterParams(
     const rawSort = params.get('sort') ?? '';
 
     return {
-        search: params.get('q') ?? '',
+        search: (params.get('q') ?? '').slice(0, 100),
         ingredientsOnly: options.allowIngredientsOnly ? params.get('ingredientsOnly') === '1' : false,
         difficulty: VALID_DIFFICULTIES.has(rawDifficulty) ? rawDifficulty : '',
         cookTime: VALID_COOK_TIMES.has(rawCookTime) ? rawCookTime : '',
-        tag: rawTag.trim(),
+        tag: rawTag.trim().slice(0, 100),
         author: rawAuthor === 'user' ? 'user' : '',
         sort: isRecipeSortOption(rawSort) ? rawSort : DEFAULT_RECIPE_SORT
     };

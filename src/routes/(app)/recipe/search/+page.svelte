@@ -1,21 +1,21 @@
 <script lang="ts">
-    import {onMount} from "svelte";
-    import {page} from "$app/state";
+    import {createListPosition} from "$lib/list-position";
+    import {onDestroy, onMount} from "svelte";
     import type {PageProps} from "./$types";
-    import ErrorState from "$lib/components/ErrorState.svelte";
     import RecipeList from "$lib/components/recipe/widgets/RecipeList.svelte";
     import {m} from "$lib/paraglide/messages";
-    import {getRecipes} from "$lib/functions/recipe.remote";
+    import {getRecipes, searchRecipes} from "$lib/functions/recipe.remote";
     import {getAvailableTags} from "$lib/functions/tag.remote";
     import type {Recipe} from "$lib/server/db/recipe";
     import {
         DEFAULT_RECIPE_PAGE_SIZE,
-        DEFAULT_RECIPE_SORT,
         isCookTimeFilter,
         isDifficultyFilter,
         type RecipeListQuery
     } from "$lib/recipe-filters";
-    import {toast} from "svelte-sonner";
+
+    const position = createListPosition();
+    export const snapshot = position.snapshot;
 
     const {data}: PageProps = $props();
 
@@ -44,101 +44,102 @@
         };
     });
 
-    let activeQuery: RecipeListQuery = {
-        orderBy: DEFAULT_RECIPE_SORT,
-        difficulty: "",
-        cookTime: "",
-        tag: "",
-        author: ""
-    };
-    let lastLoadedKey = "";
+    let activeQuery: RecipeListQuery;
+    let moreFailed = $state(false);
     let requestVersion = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    let nextOffset = 0;
 
-    function buildQueryArgs(query: RecipeListQuery, offset: number) {
-        return {
+    onDestroy(() => {
+        clearTimeout(timer);
+        requestVersion++;
+    });
+
+    function fetchRecipes(query: RecipeListQuery, offset: number, size: number) {
+        const options = {
             offset,
-            limit: DEFAULT_RECIPE_PAGE_SIZE + 1,
+            limit: size + 1,
             orderBy: query.orderBy,
             ...(isDifficultyFilter(query.difficulty) ? {difficulty: query.difficulty} : {}),
             ...(isCookTimeFilter(query.cookTime) ? {cookTime: query.cookTime} : {}),
             ...(query.tag.trim() ? {tag: query.tag.trim()} : {}),
             ...(query.author === "user" ? {author: "user" as const} : {})
         };
+        return query.search
+            ? searchRecipes({...options, query: query.search, ingredientsOnly: query.ingredientsOnly}).run()
+            : getRecipes(options).run();
     }
 
-    async function loadFirstPage(query: RecipeListQuery) {
-        const version = ++requestVersion;
-        activeQuery = query;
-        loading = true;
-        loadingMore = false;
-        failed = false;
-
+    async function loadPage(version: number, offset = 0) {
         try {
-            const result = await getRecipes(buildQueryArgs(query, 0)).run();
-            if (version !== requestVersion) return;
-            hasMore = result.length > DEFAULT_RECIPE_PAGE_SIZE;
-            recipes = hasMore ? result.slice(0, DEFAULT_RECIPE_PAGE_SIZE) : result;
+            // On Back, rebuild the pages the reader had already loaded. Keep each
+            // request within the API limit of 100, including the look-ahead row.
+            const pageSize = DEFAULT_RECIPE_PAGE_SIZE;
+            const requested = offset ? pageSize : Math.max(1, Math.ceil(position.count / pageSize)) * pageSize;
+            const items: Recipe[] = [];
+            do {
+                const size = Math.min(requested - items.length, pageSize * 4);
+                const result = await fetchRecipes(activeQuery, offset + items.length, size);
+                if (version !== requestVersion) return;
+                hasMore = result.length > size;
+                items.push(...result.slice(0, size));
+            } while (hasMore && items.length < requested);
+            nextOffset = offset + items.length;
+            if (offset) {
+                const seen = new Set(recipes.map(recipe => recipe.id));
+                recipes = [...recipes, ...items.filter(recipe => !seen.has(recipe.id))];
+            } else {
+                recipes = items;
+            }
         } catch {
             if (version !== requestVersion) return;
-            failed = true;
+            if (offset) moreFailed = true;
+            else failed = true;
         } finally {
             if (version === requestVersion) {
                 loading = false;
+                loadingMore = false;
+                if (!offset && !failed) void position.resume();
             }
         }
     }
 
     async function loadMore() {
         if (loading || loadingMore || !hasMore) return;
-        const version = requestVersion;
         loadingMore = true;
-
-        try {
-            const result = await getRecipes(buildQueryArgs(activeQuery, recipes.length)).run();
-            if (version !== requestVersion) return;
-            const nextHasMore = result.length > DEFAULT_RECIPE_PAGE_SIZE;
-            const pageItems = nextHasMore ? result.slice(0, DEFAULT_RECIPE_PAGE_SIZE) : result;
-            const existingIds = new Set(recipes.map((r) => r.id));
-            recipes = [...recipes, ...pageItems.filter((r) => !existingIds.has(r.id))];
-            hasMore = nextHasMore;
-        } catch {
-            if (version === requestVersion) {
-                toast.error(m["actions.error"]());
-            }
-        } finally {
-            if (version === requestVersion) {
-                loadingMore = false;
-            }
-        }
+        moreFailed = false;
+        await loadPage(requestVersion, nextOffset);
     }
 
     function handleQueryChange(query: RecipeListQuery) {
-        const key = JSON.stringify(query);
-        if (key === lastLoadedKey) return;
-        lastLoadedKey = key;
-        queueMicrotask(() => loadFirstPage(query));
-    }
-
-    function retryLoad() {
-        lastLoadedKey = "";
+        const version = ++requestVersion;
+        const typing = query.search && query.search !== activeQuery?.search;
+        clearTimeout(timer);
+        loading = true;
+        loadingMore = false;
         failed = false;
+        moreFailed = false;
+        activeQuery = query;
+        timer = setTimeout(() => loadPage(version), typing ? 250 : 0);
     }
 </script>
 
-{#if failed}
-    <ErrorState onRetry={retryLoad}/>
-{:else}
-    <RecipeList
-        initialTag={page.url.searchParams.get("tag") ?? ""}
-        {availableTags}
-        {userId}
-        {recipes}
-        title={m["routes.home.title"]()}
-        {loading}
-        {hasMore}
-        {loadingMore}
-        onLoadMore={loadMore}
-        onQueryChange={handleQueryChange}
-        serverSearch
-    />
-{/if}
+<svelte:head>
+    <title>{m["routes.home.title"]()} · Cookify</title>
+</svelte:head>
+
+<RecipeList
+    {availableTags}
+    {userId}
+    {recipes}
+    title={m["routes.home.title"]()}
+    {loading}
+    {hasMore}
+    {loadingMore}
+    {failed}
+    {moreFailed}
+    onRetry={() => handleQueryChange(activeQuery)}
+    onLoadMore={loadMore}
+    onQueryChange={handleQueryChange}
+    serverSearch
+/>

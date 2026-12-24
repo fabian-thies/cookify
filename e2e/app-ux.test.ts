@@ -43,3 +43,82 @@ test('keyboard navigation reaches content and restores focus from the profile me
         await expectPageFits(page);
     }
 });
+
+test('filter drafts can be cancelled, applied, reloaded and removed on a narrow phone', async ({page}) => {
+    const tag = 'W'.repeat(50);
+    await page.goto('/recipe/search?tag=' + tag);
+    const removeTag = page.getByRole('button', {name: new RegExp(tag)});
+    await expect(removeTag).toBeInViewport({ratio: 0.99});
+    await expectPageFits(page);
+    await removeTag.tap();
+    await expect(page).toHaveURL(/\/recipe\/search$/);
+
+    const filter = page.getByRole('button', {name: 'Filter', exact: true});
+    await expect(filter).toBeFocused();
+    await filter.tap();
+    const dialog = page.getByRole('dialog');
+    const mine = dialog.getByRole('checkbox', {name: 'Only my recipes'});
+    await mine.tap();
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeFocused();
+    await filter.tap();
+    await expect(mine).not.toBeChecked();
+    await dialog.getByRole('combobox').first().tap();
+    await page.getByRole('option', {name: 'Easy', exact: true}).tap();
+    await mine.tap();
+    await dialog.getByRole('button', {name: 'Show results'}).tap();
+    await expect(page).toHaveURL(/difficulty=easy/);
+    await expect(page).toHaveURL(/author=user/);
+    await page.reload();
+    await expect(page.getByRole('button', {name: /^Remove filter/})).toHaveCount(2);
+    await page.getByRole('button', {name: 'Reset all'}).tap();
+    await expect(page).toHaveURL(/\/recipe\/search$/);
+    await expectPageFits(page);
+});
+
+test('Back returns to the selected recipe in a filtered list', async ({page}) => {
+    const id = process.env.PLAYWRIGHT_TEST_RECIPE_ID;
+    test.skip(!id, 'Requires an owned recipe');
+    await page.goto('/recipe/search?author=user');
+    const card = page.locator('main a[href="/recipe/' + id + '"]');
+    const more = page.getByRole('button', {name: 'Load more', exact: true});
+    await expect(page.locator('main a[data-list-item]').first()).toBeVisible();
+    while (!await card.count() && await more.isVisible()) {
+        const links = page.locator('main a[data-list-item]');
+        const count = await links.count();
+        await more.click();
+        await expect.poll(() => links.count()).toBeGreaterThan(count);
+    }
+    await expect(card).toBeVisible();
+    const count = await page.locator('main a[data-list-item]').count();
+    await card.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(new RegExp('/recipe/' + id + '$'));
+    await expect(page.getByRole('heading', {level: 1})).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/author=user/);
+    await expect(page.locator('main a[data-list-item]')).toHaveCount(count);
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport({ratio: 0.99});
+});
+
+test('typing and clearing a search updates results and the address across Back', async ({page}) => {
+    await page.goto('/recipe/search');
+    const field = page.getByRole('searchbox');
+    await expect(field).toBeVisible();
+    const card = page.locator('main a[data-list-item]').first();
+    await expect(card).toBeVisible();
+    const word = (await card.locator('h2').innerText()).match(/[\p{L}\p{N}]+/u)?.[0];
+    test.skip(!word, 'Requires a recipe with searchable text in its title');
+    await field.pressSequentially(word!);
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe(word);
+    await expect(card).toBeVisible();
+    await card.click();
+    await expect(page).toHaveURL(/\/recipe\/\d+$/);
+    await page.goBack();
+    await expect(field).toHaveValue(word!);
+    await expect(card).toBeVisible();
+    await field.press('Escape');
+    await expect(page).toHaveURL(/\/recipe\/search$/);
+    await expect(field).toHaveValue('');
+});

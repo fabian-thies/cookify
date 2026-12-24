@@ -1,11 +1,14 @@
 <script lang="ts">
+    import {createListPosition} from "$lib/list-position";
     import type {PageProps} from "./$types";
-    import ErrorState from "$lib/components/ErrorState.svelte";
     import RecipeList from "$lib/components/recipe/widgets/RecipeList.svelte";
     import {m} from "$lib/paraglide/messages";
     import {getFavoriteRecipes} from "$lib/functions/recipe.remote";
     import type {Recipe} from "$lib/server/db/recipe";
     import {DEFAULT_RECIPE_SORT, type RecipeListQuery, type RecipeSortOption} from "$lib/recipe-filters";
+
+    const position = createListPosition();
+    export const snapshot = position.snapshot;
 
     const {data}: PageProps = $props();
 
@@ -31,6 +34,7 @@
         } finally {
             if (version === requestVersion) {
                 loading = false;
+                if (!failed) void position.resume();
             }
         }
     }
@@ -41,22 +45,22 @@
         queueMicrotask(() => loadRecipes(query.orderBy));
     }
 
-    function retryLoad() {
-        lastOrderBy = "";
-        failed = false;
-    }
 </script>
 
-{#if failed}
-    <ErrorState onRetry={retryLoad}/>
-{:else}
-    <RecipeList
-        emptyHref="/recipe/search"
-        emptyLabel={m["nav.recipes"]()}
-        {userId}
-        {recipes}
-        title={m["routes.favorites.title"]()}
-        {loading}
-        onQueryChange={handleQueryChange}
-    />
-{/if}
+<svelte:head>
+    <title>{m["routes.favorites.title"]()} · Cookify</title>
+</svelte:head>
+
+<RecipeList
+    emptyHref="/recipe/search"
+    emptyLabel={m["recipe.list.browse"]()}
+    emptyMessage={m["routes.home.noFavorites"]()}
+    emptyHint={m["recipe.list.emptyFavorites"]()}
+    {userId}
+    {recipes}
+    title={m["routes.favorites.title"]()}
+    {loading}
+    {failed}
+    onRetry={() => loadRecipes(lastOrderBy || DEFAULT_RECIPE_SORT)}
+    onQueryChange={handleQueryChange}
+/>

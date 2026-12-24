@@ -13,7 +13,7 @@ import RecipeList from '$lib/components/recipe/widgets/RecipeList.svelte';
 import {page} from '$app/state';
 import {onMount} from 'svelte';
 let ready = $state(false); onMount(() => {ready = true;});
-const recipes = [{id: 1, title: 'Pasta', tags: ['Vegetarisch'], userId: 'test'}, {id: 2, title: 'Suppe', tags: ['Schnelle Küche'], userId: 'test'}] as any;
+const recipes = [{id: 1, title: 'Pasta', tags: ['Vegetarisch', 'Pasta', 'Gemüse', 'Tomaten', 'Basilikum', 'Italienisch', 'Vegan'], userId: 'test'}, {id: 2, title: 'Suppe', tags: ['Schnelle Küche'], userId: 'test'}] as any;
 </script><div data-ready={ready}><Fixture/><section aria-label="Search fixture"><RecipeList {recipes} userId="test" initialTag={page.url.searchParams.get('tag') ?? ''}/></section></div>`);
     await expect.poll(async () => (await fetch(new URL(route, baseURL))).status, {timeout: 15000}).toBe(200);
 });
@@ -36,4 +36,24 @@ test('recipe tags link to a selected, removable search filter', async ({page, ba
     await expect(search.getByRole('link', {name: /Pasta/})).toHaveCount(0);
     await search.locator('[data-slot=badge] button').click();
     await expect(search.getByRole('link', {name: /Pasta/})).toBeVisible();
+});
+
+test('the tag search stays visible when the keyboard shrinks a landscape window', async ({page, baseURL}) => {
+    await page.context().addCookies([{name: 'PARAGLIDE_LOCALE', value: 'de', url: baseURL!}]);
+    await page.setViewportSize({width: 568, height: 320});
+    await page.goto(route);
+    const search = page.getByRole('region', {name: 'Search fixture'});
+    await search.getByRole('button', {name: 'Filter', exact: true}).click();
+    const field = page.getByRole('dialog').getByRole('searchbox');
+    await field.focus();
+    await expect(field).toBeFocused();
+    await page.setViewportSize({width: 568, height: 151});
+    await expect(field).toBeInViewport({ratio: 0.99});
+    await field.fill('Gemüse');
+    await expect(field).toBeInViewport({ratio: 0.99});
+    await page.setViewportSize({width: 568, height: 320});
+    await page.getByRole('dialog').getByRole('button', {name: /Gemüse/}).click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Anwenden'}).click();
+    await expect(search.getByRole('link', {name: /Pasta/})).toBeVisible();
+    await expect(search.getByRole('link', {name: /Suppe/})).toHaveCount(0);
 });
