@@ -41,7 +41,7 @@
     "explore": "Explorar",
     "cookbook": "Recetario",
     "favorites": "Favoritos",
-    "collection": "“Colecciones",
+    "collection": "Colecciones",
     "profile": "Perfil",
     "settings": "Configuración",
     "login": "Iniciar sesión",
@@ -343,7 +343,7 @@
     "confirmDelete": "¿Estás seguro de que deseas eliminar esta receta?",
     "saveRecipe": "Guardar receta",
     "showPreview": "Mostrar vista previa",
-    "error": "Ocurrió un error. Por favor, inténtalo de nuevo.",
+    "error": "Se ha producido un error. Inténtalo de nuevo.",
     "loadRecipeError": "No se pudo cargar la receta",
     "loadCollectionError": "No se pudo cargar la colección",
     "noShareLink": "No hay enlace para compartir disponible",
@@ -657,6 +657,9 @@
     "saveError": "No se pudo guardar la copia sin conexión.",
     "removeError": "No se pudo quitar la copia sin conexión."
   },
+  "nav.shortCollection": "Listas",
+  "nav.shortMealPlan": "Plan",
   "select.required": "Selecciona una opción.",
-  "select.placeholder": "Seleccionar"
+  "select.placeholder": "Seleccionar",
+  "error.unauthorized": "No tienes acceso a esta página."
 }

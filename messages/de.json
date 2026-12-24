@@ -325,7 +325,7 @@
     "confirmDelete": "Sicher, dass Sie dieses Rezept löschen möchten?",
     "saveRecipe": "Rezept speichern",
     "showPreview": "Vorschau anzeigen",
-    "error": "Etwas ist schief gelaufen. Bitte versuchen Sie es erneut.",
+    "error": "Ein Fehler ist aufgetreten. Bitte versuche es erneut.",
     "loadRecipeError": "Rezept konnte nicht geladen werden",
     "loadCollectionError": "Collection konnte nicht geladen werden",
     "noShareLink": "Kein Freigabelink verfügbar",
@@ -657,6 +657,9 @@
     "saveError": "Die Offline-Kopie konnte nicht gespeichert werden.",
     "removeError": "Die Offline-Kopie konnte nicht entfernt werden."
   },
+  "nav.shortCollection": "Kollektion",
+  "nav.shortMealPlan": "Plan",
   "select.required": "Bitte wähle eine Option aus.",
-  "select.placeholder": "Auswählen"
+  "select.placeholder": "Auswählen",
+  "error.unauthorized": "Du hast keinen Zugriff auf diese Seite."
 }

@@ -659,6 +659,9 @@
     "saveError": "Could not save the offline copy.",
     "removeError": "Could not remove the offline copy."
   },
+  "nav.shortCollection": "Folders",
+  "nav.shortMealPlan": "Plan",
   "select.required": "Please choose an option.",
-  "select.placeholder": "Select an option"
+  "select.placeholder": "Select an option",
+  "error.unauthorized": "You do not have access to this page."
 }
