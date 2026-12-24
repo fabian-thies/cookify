@@ -411,25 +411,8 @@ export async function updateRecipeNutrition(
     return updated;
 }
 
-export async function getRecipes(
-    offset = 0,
-    limit?: number,
-    orderBy?: RecipeOrderBy,
-    viewerId?: string,
-    filters?: RecipeListFilters
-) {
-    const db = getDb();
-    let query = db.select({
-        ...publicRecipeColumns,
-        difficulty: difficulty.difficulty,
-        tags: tagListSubquery,
-    })
-        .from(recipes)
-        .innerJoin(difficultyToRecipe, eq(difficultyToRecipe.recipeId, recipes.id))
-        .innerJoin(difficulty, eq(difficulty.id, difficultyToRecipe.difficultyId))
-        .offset(offset)
-        .$dynamic();
-
+// Apply the same visibility and filters before pagination, including for text and ingredient searches.
+function recipeListConditions(viewerId?: string, filters?: RecipeListFilters) {
     const visibilityCondition = or(
         eq(recipes.visibility, "public"),
         viewerId ? eq(recipes.userId, viewerId) : undefined
@@ -458,7 +441,29 @@ export async function getRecipes(
         conditions.push(eq(recipes.userId, viewerId));
     }
 
-    query = query.where(conditions.length === 1 ? visibilityCondition : and(...conditions));
+    return conditions;
+}
+
+export async function getRecipes(
+    offset = 0,
+    limit?: number,
+    orderBy?: RecipeOrderBy,
+    viewerId?: string,
+    filters?: RecipeListFilters
+) {
+    const db = getDb();
+    let query = db.select({
+        ...publicRecipeColumns,
+        difficulty: difficulty.difficulty,
+        tags: tagListSubquery,
+    })
+        .from(recipes)
+        .innerJoin(difficultyToRecipe, eq(difficultyToRecipe.recipeId, recipes.id))
+        .innerJoin(difficulty, eq(difficulty.id, difficultyToRecipe.difficultyId))
+        .offset(offset)
+        .$dynamic();
+
+    query = query.where(and(...recipeListConditions(viewerId, filters)));
 
     if (limit) {
         query = query.limit(limit);
@@ -477,7 +482,9 @@ function searchTerms(input: string): string[] {
         .filter((term) => term.length > 0);
 }
 
-export async function searchRecipesByIngredients(input: string, viewerId: string, orderBy?: RecipeOrderBy) {
+export async function searchRecipesByIngredients(
+    input: string, viewerId: string, orderBy?: RecipeOrderBy, filters?: RecipeListFilters, offset = 0, limit = 60
+) {
     const terms = [...new Set(input.toLowerCase().split(',').map(term => term.trim()).filter(Boolean))];
     if (!terms.length) return [];
 
@@ -496,12 +503,15 @@ export async function searchRecipesByIngredients(input: string, viewerId: string
         .from(recipes)
         .innerJoin(difficultyToRecipe, eq(difficultyToRecipe.recipeId, recipes.id))
         .innerJoin(difficulty, eq(difficulty.id, difficultyToRecipe.difficultyId))
-        .where(and(or(eq(recipes.visibility, 'public'), eq(recipes.userId, viewerId)), ...matches))
+        .where(and(...recipeListConditions(viewerId, filters), ...matches))
         .orderBy(...recipeOrderByExpressions(orderBy ?? "recent", viewerId))
-        .limit(60);
+        .limit(limit)
+        .offset(offset);
 }
 
-export async function searchRecipes(searchTerm: string, viewerId?: string, limit = 60, orderBy?: RecipeOrderBy) {
+export async function searchRecipes(
+    searchTerm: string, viewerId?: string, limit = 60, orderBy?: RecipeOrderBy, filters?: RecipeListFilters, offset = 0
+) {
     const query = searchTerm.trim();
     const terms = searchTerms(query);
     if (terms.length === 0) {
@@ -552,15 +562,10 @@ export async function searchRecipes(searchTerm: string, viewerId?: string, limit
         .from(recipes)
         .innerJoin(difficultyToRecipe, eq(difficultyToRecipe.recipeId, recipes.id))
         .innerJoin(difficulty, eq(difficulty.id, difficultyToRecipe.difficultyId))
-        .where(and(
-            or(
-                eq(recipes.visibility, "public"),
-                viewerId ? eq(recipes.userId, viewerId) : sql`false`
-            ),
-            and(...termMatches)
-        ))
+        .where(and(...recipeListConditions(viewerId, filters), ...termMatches))
         .orderBy(...orderByClauses)
-        .limit(limit);
+        .limit(limit)
+        .offset(offset);
 }
 
 export async function getCollectionRecipes(collectionId: number, userId: string) {

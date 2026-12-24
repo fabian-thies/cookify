@@ -212,20 +212,24 @@ export const disableRecipeShare = command(v.object({
 });
 
 const DEFAULT_RECIPE_PAGE_SIZE = 24;
-const recipeSortSchema = v.picklist(['recent', 'rating', 'cookTime', 'lastCooked']);
 const recipeOrderBySchema = v.picklist(['recent', 'popular', 'rating', 'cookTime', 'lastCooked']);
 const recipeCookTimeSchema = v.picklist(['0-15', '15-30', '30-60', '60+']);
 const recipeDifficultySchema = v.picklist(['easy', 'medium', 'hard']);
 const recipeAuthorSchema = v.picklist(['all', 'user']);
 
-export const getRecipes = query(v.optional(v.object({
+const recipeLimitSchema = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100));
+const recipeListFields = {
     offset: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100_000)), 0),
-    limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), DEFAULT_RECIPE_PAGE_SIZE),
-    orderBy: v.optional(recipeOrderBySchema),
     difficulty: v.optional(recipeDifficultySchema),
     cookTime: v.optional(recipeCookTimeSchema),
     tag: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100))),
     author: v.optional(recipeAuthorSchema)
+};
+
+export const getRecipes = query(v.optional(v.object({
+    ...recipeListFields,
+    limit: v.optional(recipeLimitSchema, DEFAULT_RECIPE_PAGE_SIZE),
+    orderBy: v.optional(recipeOrderBySchema)
 })), async (params) => {
     const {offset = 0, limit = DEFAULT_RECIPE_PAGE_SIZE, orderBy, difficulty, cookTime, tag, author} = params || {};
     const {locals} = getRequestEvent();
@@ -239,15 +243,17 @@ export const getRecipes = query(v.optional(v.object({
 });
 
 export const searchRecipes = query(v.object({
+    ...recipeListFields,
+    limit: v.optional(recipeLimitSchema, 60),
     query: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
     ingredientsOnly: v.optional(v.boolean(), false),
-    orderBy: v.optional(recipeSortSchema),
-}), async ({query, ingredientsOnly, orderBy}) => {
+    orderBy: v.optional(recipeOrderBySchema),
+}), async ({query, ingredientsOnly, orderBy, offset, limit, ...filters}) => {
     const {locals} = getRequestEvent();
     if (!locals.user) throw new Error('User not authenticated');
     return ingredientsOnly
-        ? searchRecipesByIngredients(query, locals.user.id, orderBy)
-        : searchRecipesFromDb(query, locals.user.id, 60, orderBy);
+        ? searchRecipesByIngredients(query, locals.user.id, orderBy, filters, offset, limit)
+        : searchRecipesFromDb(query, locals.user.id, limit, orderBy, filters, offset);
 });
 
 export const getRecentRecipes = query(async () => {
@@ -278,7 +284,7 @@ export const recordRecipeCooked = command(v.object({
 });
 
 export const getFavoriteRecipes = query(v.optional(v.object({
-    orderBy: v.optional(recipeSortSchema)
+    orderBy: v.optional(recipeOrderBySchema)
 })), async (params) => {
     const user = requireAuth();
     return await getFavoriteRecipesFromDb(user.id, params?.orderBy);

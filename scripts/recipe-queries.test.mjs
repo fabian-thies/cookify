@@ -72,6 +72,17 @@ await recipes.getRecipes(0, 24, 'lastCooked', 'owner');
 assert.match(queries.at(-1).sql, /MAX\("cook_history"\."cooked_at"\)[\s\S]*"cook_history"\."user_id" = \$3[\s\S]*DESC NULLS LAST/);
 assert.deepEqual(queries.at(-1).params, ['public', 'owner', 'owner', 24]);
 
+// A match beyond the first page must not be hidden by filters applied after the limit.
+for (const query of [
+    () => recipes.searchRecipes('Soup', 'owner', 25, 'rating', {difficulty: 'easy', tag: 'lunch'}, 24),
+    () => recipes.searchRecipesByIngredients('water, salt', 'owner', 'rating', {difficulty: 'easy', tag: 'lunch'}, 24, 25)
+]) {
+    await query();
+    assert.match(queries.at(-1).sql, /"difficulty"\."difficulty" = \$3[\s\S]*"tags"\."name"[\s\S]*order by[\s\S]*limit \$\d+ offset \$\d+/);
+    assert.deepEqual(queries.at(-1).params.slice(0, 4), ['public', 'owner', 'easy', 'lunch']);
+    assert.deepEqual(queries.at(-1).params.slice(-2), [25, 24]);
+}
+
 await recipes.getFavoriteRecipes('owner');
 assert.deepEqual(queries.at(-1).params, ['owner', true, 'public', 'owner']);
 assert.match(queries.at(-1).sql, /"favorite"\."user_id" = \$1/);
