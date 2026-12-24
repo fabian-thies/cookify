@@ -658,5 +658,7 @@
     "savedRecipes": "Recipes saved offline",
     "saveError": "Could not save the offline copy.",
     "removeError": "Could not remove the offline copy."
-  }
+  },
+  "select.required": "Please choose an option.",
+  "select.placeholder": "Select an option"
 }

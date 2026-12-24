@@ -49,6 +49,9 @@
     --input: oklch(0.9 0.006 75);
     --ring: oklch(0.62 0.18 45);
     --touch-target: 2.75rem;
+    --mobile-nav-height: calc(4rem + 1px + env(safe-area-inset-bottom, 0px));
+    --gutter: 1rem;
+    --control-border: oklch(0.61 0.008 75);
     --shadow-surface: 0 2px 12px rgb(0 0 0 / 6%);
     --chart-1: oklch(0.646 0.222 41.116);
     --chart-2: oklch(0.6 0.118 184.704);
@@ -83,7 +86,8 @@
     --accent-foreground: oklch(0.97 0.004 80);
     --destructive: oklch(0.704 0.18 22.216);
     --border: oklch(1 0 0 / 8%);
-    --input: oklch(1 0 0 / 12%);
+    --input: oklch(1 0 0 / 15%);
+    --control-border: oklch(0.52 0.008 75);
     --ring: oklch(0.73 0.155 47);
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
@@ -122,6 +126,7 @@
     --color-destructive: var(--destructive);
     --color-border: var(--border);
     --color-input: var(--input);
+    --color-control: var(--control-border);
     --color-ring: var(--ring);
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
@@ -138,6 +143,29 @@
     --color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* At larger browser text sizes, keep space for the text by capping the
+   decorative spacing scale. Body copy and control labels still use rem. */
+@media (max-width: 19.999rem) {
+    :root {
+        --spacing: max(4px, 1.25vw);
+        --touch-target: calc(11 * var(--spacing));
+        --gutter: calc(4 * var(--spacing));
+        --mobile-nav-height: calc(16 * var(--spacing) + 1px + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+@media (min-width: 40rem) {
+    :root { --gutter: 1.5rem; }
+}
+
+@media (max-width: 63.999rem) and (max-height: 30rem) and (min-width: 32rem) {
+    :root { --mobile-nav-height: calc(3rem + 1px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (min-width: 64rem) {
+    :root { --mobile-nav-height: 0px; }
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;
@@ -147,7 +175,12 @@
         -webkit-text-size-adjust: 100%;
         text-size-adjust: 100%;
         -webkit-tap-highlight-color: transparent;
-        scroll-padding-top: 5.5rem;
+        scroll-padding-block: calc(5.5rem + env(safe-area-inset-top, 0px)) calc(var(--mobile-nav-height) + 1rem);
+    }
+
+    @media (max-height: 30rem) {
+        /* The header scrolls out of view in landscape. */
+        html { scroll-padding-block-start: 1rem; }
     }
 
     body {
@@ -163,7 +196,7 @@
     }
 
     :where(input, textarea, select, button, a) {
-        scroll-margin-block: 6rem;
+        scroll-margin-block: 0.5rem;
     }
 
     input[type="number"]::-webkit-inner-spin-button,
@@ -179,8 +212,8 @@
 
     .skip-link {
         position: fixed;
-        top: 0.5rem;
-        left: 1rem;
+        top: max(0.5rem, env(safe-area-inset-top));
+        left: max(1rem, env(safe-area-inset-left));
         z-index: 100;
         padding: 0.75rem 1rem;
         border-radius: var(--radius);
@@ -191,34 +224,21 @@
 
     .skip-link:focus { transform: translateY(0); }
 
-    /* iPhones zoom the page when a focused field is under 16px. */
-    @media (max-width: 767px) {
-        [data-slot="button"],
-        [data-slot="input"],
-        [data-slot="select-trigger"],
-        [data-slot="dialog-close"],
-        [data-slot="dropdown-menu-item"],
-        [data-slot="dropdown-menu-checkbox-item"],
-        [data-slot="dropdown-menu-sub-trigger"],
-        [data-slot="select-item"] {
-            min-height: var(--touch-target);
-        }
+    :where(button, [role="button"], [role="menuitem"], [role="tab"], [role="option"], label[for]):not(:disabled, [aria-disabled="true"]) {
+        cursor: pointer;
+    }
 
-        [data-slot="button"], [data-slot="dialog-close"] {
-            min-width: var(--touch-target);
-        }
+    :where(h1, h2, h3, h4, p, label, [data-slot="dialog-description"]) {
+        overflow-wrap: anywhere;
+    }
 
-        [data-slot="dialog-content"] {
-            overscroll-behavior-y: contain;
-            scroll-padding-block: 1rem;
-        }
+    :where([data-slot="card"], [data-slot="card-content"], [data-slot="dialog-content"] > *) {
+        min-width: 0;
+    }
 
-        input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-        textarea,
-        select,
-        [data-slot="select-trigger"] {
-            font-size: 16px;
-        }
+    [data-slot="dialog-content"] {
+        overscroll-behavior: contain;
+        scroll-padding-block: 1rem;
     }
 
     button, a, [role="button"] {
@@ -270,13 +290,25 @@
         animation: fade-in 0.6s ease-out both;
     }
 
-    html {
-        scroll-behavior: smooth;
+    @media (prefers-reduced-motion: no-preference) {
+        html { scroll-behavior: smooth; }
+    }
+
+    :is(a, button, summary, [role="tab"], [role="combobox"]):focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+    }
+
+    [data-slot="carousel"] a:focus-visible,
+    [data-slot="badge"] button:focus-visible {
+        outline-offset: -3px;
     }
 }
 
 @utility page-title {
     @apply text-2xl font-semibold tracking-tight sm:text-3xl;
+    hyphens: auto;
+    @media (max-width: 20rem) { font-size: min(1.5rem, 10vw); }
 }
 
 @utility section-title {
@@ -286,4 +318,86 @@
 @utility scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+}
+
+
+@utility page-shell {
+    @apply mx-auto w-full max-w-7xl;
+    padding-left: max(var(--gutter), env(safe-area-inset-left));
+    padding-right: max(var(--gutter), env(safe-area-inset-right));
+}
+
+/* iPhones zoom the page when a focused field is under 16px. */
+@media (max-width: 47.999rem), (pointer: coarse) {
+    [data-slot="button"]:not(.min-h-12, .min-h-14),
+    [data-slot="input"],
+    [data-slot="dialog-trigger"],
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="select-trigger"],
+    [data-slot="dialog-close"],
+    [data-slot="dropdown-menu-item"],
+    [data-slot="dropdown-menu-checkbox-item"],
+    [data-slot="dropdown-menu-sub-trigger"],
+    [data-slot="select-item"] {
+        min-height: var(--touch-target);
+    }
+
+    [data-slot="button"],
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="dialog-trigger"],
+    [data-slot="dialog-close"] {
+        min-width: var(--touch-target);
+    }
+
+    input:not([type="checkbox"], [type="radio"], [type="file"], [aria-hidden="true"]),
+    textarea,
+    select,
+    [data-slot="select-trigger"] {
+        font-size: max(1rem, 16px);
+    }
+}
+
+/* The keyboard may resize the whole page or just the visual viewport.
+   Keep the sheet scrollable even in a short landscape window. */
+@media (max-height: 24rem) {
+    [data-slot="dialog-content"] {
+        max-height: calc(100dvh - 0.5rem);
+    }
+}
+
+html[data-keyboard] [data-slot="dialog-content"] {
+    max-height: calc(var(--visible-height) - 0.5rem);
+    bottom: calc(100% - var(--visible-top) - var(--visible-height));
+}
+
+@media (min-width: 40rem) {
+    html[data-keyboard] [data-slot="dialog-content"] {
+        top: calc(var(--visible-top) + var(--visible-height) / 2);
+        bottom: auto;
+    }
+}
+
+/* System contrast modes suppress the fills and shadows used for selection. */
+@media (forced-colors: active) {
+    :is([data-slot="button"], [data-slot="select-trigger"], [role="tab"]) {
+        border: 1px solid ButtonText;
+    }
+
+    :is([aria-current]:not([aria-current="false"]), [aria-pressed="true"], [aria-selected="true"], [role="tab"][data-state="active"]) {
+        outline: 2px solid Highlight;
+        outline-offset: -3px;
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+    }
+
+    :is(button, input, [role="tab"], [role="combobox"]):is(:disabled, [aria-disabled="true"]) {
+        border-color: GrayText;
+        opacity: 1;
+    }
+
+    :is(a, button, input, textarea, select, [tabindex]):focus-visible,
+    :has(> input[type="file"]:focus-visible) {
+        outline: 3px dashed Highlight;
+        outline-offset: -3px;
+    }
 }

@@ -656,5 +656,7 @@
     "savedRecipes": "Recetas guardadas sin conexión",
     "saveError": "No se pudo guardar la copia sin conexión.",
     "removeError": "No se pudo quitar la copia sin conexión."
-  }
+  },
+  "select.required": "Selecciona una opción.",
+  "select.placeholder": "Seleccionar"
 }

@@ -26,7 +26,7 @@ test('household shopping items sync and access can be revoked', async ({page, br
     try {
         const partnerPage = await partnerContext.newPage();
         const partner = await openShoppingList(partnerPage);
-        const listPicker = partner.getByRole('button', {name: 'Choose shopping list'});
+        const listPicker = partner.getByRole('combobox', {name: 'Choose shopping list'});
         await expect(listPicker).toHaveCount(0);
 
         await owner.getByRole('textbox', {name: 'Add an item'}).fill(name);

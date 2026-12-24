@@ -656,5 +656,7 @@
     "savedRecipes": "Offline gespeicherte Rezepte",
     "saveError": "Die Offline-Kopie konnte nicht gespeichert werden.",
     "removeError": "Die Offline-Kopie konnte nicht entfernt werden."
-  }
+  },
+  "select.required": "Bitte wähle eine Option aus.",
+  "select.placeholder": "Auswählen"
 }
