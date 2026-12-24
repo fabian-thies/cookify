@@ -12,6 +12,18 @@ export const MAX_UPLOAD_ENTRY_BYTES = 20 * 1024 * 1024;
 export const MAX_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024;
 export const RESTORE_DIRECTORY_PREFIX = '..restore-';
 
+// adapter-node limits the entire multipart request. The archive's own limit
+// applies only to the ZIP. A proxy may impose a lower limit still.
+export function backupLimits(bodySizeLimit?: string) {
+    const unit = bodySizeLimit?.slice(-1).toUpperCase();
+    const scale = unit === 'G' ? 1024 ** 3 : unit === 'M' ? 1024 ** 2 : unit === 'K' ? 1024 : 1;
+    const bytes = Number(scale === 1 ? bodySizeLimit : bodySizeLimit?.slice(0, -1)) * scale;
+    return {
+        file: MAX_FILE_SIZE,
+        request: Number.isFinite(bytes) && bytes >= 0 && bytes <= MAX_FILE_SIZE ? bytes : null,
+    };
+}
+
 const timestampFields: Record<string, string[]> = {
     siteSettings: ['updatedAt'],
     recipes: ['createdAt', 'updatedAt'],
@@ -38,7 +50,7 @@ export async function readBackup(request: Request) {
     const file = (await request.formData()).get('file');
     if (!(file instanceof File)) throw error(400, 'No file provided');
     if (file.size > MAX_FILE_SIZE) throw error(413, 'File too large');
-    if (!file.name.endsWith('.zip')) throw error(400, 'Only .zip files are accepted');
+    if (!file.name.toLowerCase().endsWith('.zip')) throw error(400, 'Only .zip files are accepted');
 
     try {
         const zip = new AdmZip(Buffer.from(await file.arrayBuffer()));

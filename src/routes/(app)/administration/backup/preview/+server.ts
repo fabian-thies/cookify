@@ -20,6 +20,12 @@ export const POST = async ({ locals, request }) => {
         tags: data.tags?.length ?? 0,
         difficulties: data.difficulty?.length ?? 0,
         settings: data.siteSettings?.length ?? 0,
+        mealPlan: data.mealPlan?.length ?? 0,
+        cookHistory: data.cookHistory?.length ?? 0,
+        notes: data.recipeNotes?.length ?? 0,
+        shoppingList: data.shoppingListItems?.length ?? 0,
+        shares: data.shoppingListShares?.length ?? 0,
+        passkeys: data.passkey?.length ?? 0,
         images: uploads.length,
     });
 };

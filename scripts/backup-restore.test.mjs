@@ -36,6 +36,14 @@ const table = load('src/lib/server/db/schema.ts', {
     '../../shopping-list': load('src/lib/shopping-list.ts'),
 });
 const archive = load(`${backupDir}/archive.ts`, {'@sveltejs/kit': kit});
+assert.equal(archive.backupLimits().file, 500 * 1024 ** 2);
+assert.equal(archive.backupLimits().request, null);
+assert.equal(archive.backupLimits('25M').request, 25 * 1024 ** 2);
+assert.equal(archive.backupLimits('512k').request, 512 * 1024);
+assert.equal(archive.backupLimits('1000000').request, 1_000_000);
+assert.equal(archive.backupLimits('0.25G').request, 256 * 1024 ** 2);
+assert.equal(archive.backupLimits('1G').request, null);
+assert.equal(archive.backupLimits('Infinity').request, null);
 const data = new Map([
     [table.user, [
         {id: 'owner', username: 'owner', email: 'owner@example.test', passwordHash: 'test'},

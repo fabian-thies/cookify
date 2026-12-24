@@ -1,40 +1,15 @@
-import type { ColumnDef } from "@tanstack/table-core";
+import {m} from "$lib/paraglide/messages";
 import type {PublicUser} from "$lib/server/db/schema";
-import {renderComponent} from "$lib/components/ui/data-table";
-import DataTableActions from "./data-table-actions.svelte";
 
-export type UserTableHandlers = {
-    onUserUpdated?: (user: PublicUser) => void;
-    onUserDeleted?: (id: string) => void;
-};
-
-export const createColumns = (handlers: UserTableHandlers = {}): ColumnDef<PublicUser>[] => [
-    {
-        accessorKey: "id",
-        header: "ID",
-    },
-    {
-        accessorKey: "email",
-        header: "Email",
-    },
-    {
-        accessorKey: "username",
-        header: "Username",
-    },
-    {
-        accessorKey: "administrator",
-        header: "Administrator",
-        cell: ({row}) => row.original.administrator ? "Yes" : "No",
-    },
-    {
-        id: "actions",
-        header: "Actions",
-        cell: ({row}) => {
-            return renderComponent(DataTableActions, {
-                user: row.original,
-                onUserUpdated: handlers.onUserUpdated,
-                onUserDeleted: handlers.onUserDeleted,
-            });
-        },
-    },
+export const userColumns = [
+    {label: m["login.username"], width: ""},
+    {label: m["login.email"], width: "hidden md:table-cell md:w-[31%]"},
+    {label: m["admin.users.role"], width: "hidden md:table-cell md:w-40"},
+    {label: m["admin.users.actions.label"], width: "w-21 text-right md:w-28"}
 ];
+
+export function matchingUsers(users: PublicUser[], search: string, locale: string) {
+    const term = search.trim().toLowerCase();
+    return users.filter(user => [user.username, user.email, user.id].some(value => value.toLowerCase().includes(term)))
+        .sort((a, b) => a.username.localeCompare(b.username, locale, {numeric: true, sensitivity: "base"}));
+}
